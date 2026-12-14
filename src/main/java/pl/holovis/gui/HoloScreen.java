@@ -793,7 +793,7 @@ public class HoloScreen extends Screen {
         int lx0 = wx + 16, ly0 = wy + 15;
         int ta = (int) (MathHelper.clamp(fade, 0f, 1f) * 255);
         Ui.big(c, "Kosa", lx0, ly0, (ta << 24) | (cfg.guiGradientText && grad ? accentLight() : txtC));
-        Ui.bold(c, "VISUALS", lx0 + Ui.widthBig("Kosa") + 5, ly0 + 4, argb(accentLight(), 0.95f));
+        Ui.bold(c, "VISUALS", lx0 + Ui.widthBig("Kosa") + 5, ly0 + 3, argb(accentLight(), 0.95f));
 
         // kategorie
         int iy = wy + 42, ih = catH();
