@@ -158,7 +158,7 @@ public final class PostFx {
                         if (texture(uDepth, q).r >= 0.99999) {
                             float l = max(dot(texture(uTex, q).rgb, LUMA) - 0.3, 0.0);
                             vec2 s = (q - uSunUv) * vec2(uMix, 1.0);
-                            acc += l * (0.06 + exp(-dot(s, s) * 10.0)) * decay;
+                            acc += l * exp(-dot(s, s) * 8.0) * decay;
                         }
                         decay *= 0.975;
                     }
@@ -192,7 +192,7 @@ public final class PostFx {
                                 float H = uHeight.y;
                                 float k = rw.y * dist / H;
                                 float shape = abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0;
-                                tau = uHeight.x * exp(-clamp(uCam.z, -8.0, 200.0) / H) * dist * shape;
+                                tau = uHeight.x * exp(-clamp(uCam.z, -8.0, 200.0) / H) * dist * shape * smoothstep(16.0, 64.0, dist);
                             }
                             float f = 1.0 - (1.0 - f1) * exp(-tau);
 
@@ -200,8 +200,8 @@ public final class PostFx {
                             float mu = dot(rw, uSun.xyz);
                             float g = 0.72;
                             float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
-                            vec3 fogC = uHaze.rgb + uSunCol.rgb * (phase * 0.075 * uHeight.z * uSun.w);
-                            c = mix(c, min(fogC, vec3(1.0)), clamp(f, 0.0, 0.97));
+                            vec3 fogC = uHaze.rgb + uSunCol.rgb * (phase * 0.045 * uHeight.z * uSun.w);
+                            c = mix(c, min(fogC, vec3(1.0)), clamp(f, 0.0, 0.9));
                         }
                     }
                     if ((uFlags & 4) != 0) c = grade(c);
@@ -613,8 +613,8 @@ public final class PostFx {
         if (cfg.todColors && overworld) {
             float s = MathHelper.clamp(cfg.todStrength, 0f, 1f) * lerp(0.4f, 1f, atm);
             float clear = day * (1f - golden) * (1f - rain);
-            e.warm += s * (golden * 0.95f - night * 0.6f);
-            e.sat *= 1f + s * (clear * 0.14f + golden * 0.16f - night * 0.22f - rain * 0.12f);
+            e.warm += s * (golden * 0.45f - night * 0.5f);
+            e.sat *= 1f + s * (clear * 0.14f + golden * 0.12f - night * 0.2f - rain * 0.12f);
             e.contrast *= 1f + s * (clear * 0.06f + golden * 0.05f + night * 0.03f);
             e.bright += s * (-night * 0.015f);
             e.tod = true;
@@ -651,16 +651,17 @@ public final class PostFx {
         // atmosfera: mgła w oddali, mgła w dolinach, rozpraszanie światła
         float k = MathHelper.clamp(cfg.hazeStrength, 0f, 1f);
         float r = SkyHelper.fogR, g = SkyHelper.fogG, b = SkyHelper.fogB;
-        float gt = golden * 0.35f * (cfg.todColors ? 1f : 0f);
+        float gt = golden * 0.2f * (cfg.todColors ? 1f : 0f);
         e.hazeR = r + (1.0f - r) * gt;
         e.hazeG = g + (0.70f - g) * gt;
         e.hazeB = b + (0.48f - b) * gt;
         int viewDist = mc.options.getClampedViewDistance() * 16;
-        e.start = Math.max(12f, viewDist * 0.12f);
-        e.end = Math.max(e.start + 16f, viewDist * 0.92f);
+        // odległości w blokach niezależne od zasięgu: przy małym zasięgu nie zamglamy bliskiego terenu
+        e.start = Math.max(40f, viewDist * 0.2f);
+        e.end = Math.max(e.start + 120f, viewDist * 0.95f);
         e.hazeA = k * 0.6f * (overworld ? 1f : 0.5f) * (1f + 0.35f * rain) * atm;
         float hf = overworld ? MathHelper.clamp(cfg.heightFog, 0f, 1f) : 0f;
-        e.heightDensity = hf * (0.0010f + 0.0080f * golden + 0.0025f * night + 0.0040f * rain) * atm;
+        e.heightDensity = hf * (0.0008f + 0.0022f * golden + 0.0014f * night + 0.0028f * rain) * atm;
         e.scatter = overworld ? MathHelper.clamp(cfg.sunScatter, 0f, 1f) * atm : 0f;
         e.haze = SkyHelper.fogSet && (e.hazeA > 0.001f || e.heightDensity > 0f);
 

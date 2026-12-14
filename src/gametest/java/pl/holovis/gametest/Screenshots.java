@@ -15,7 +15,7 @@ public class Screenshots implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext ctx) {
         ctx.runOnClient(mc -> {
-            mc.options.getViewDistance().setValue(5);
+            mc.options.getViewDistance().setValue(6);
             mc.options.getSimulationDistance().setValue(5);
             mc.options.getGuiScale().setValue(0);      // auto, jak u większości graczy
         });
@@ -44,6 +44,9 @@ public class Screenshots implements FabricClientGameTest {
             menu(ctx, "PVP", "Hitbox Customizer", "02_menu_pvp");
             menu(ctx, "HUD", null, "03_menu_hud");
             menu(ctx, "Client", "Akcent GUI", "04_menu_client");
+            ctx.runOnClient(mc -> { mc.options.getGuiScale().setValue(2); mc.onResolutionChanged(); });
+            menu(ctx, "World", "Jump Circles", "05_menu_world_skala2");
+            ctx.runOnClient(mc -> { mc.options.getGuiScale().setValue(0); mc.onResolutionChanged(); });
             ctx.setScreen(() -> null);
 
             // ---- świat: bez efektów / z efektami ----

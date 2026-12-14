@@ -861,10 +861,11 @@ public class HoloScreen extends Screen {
             rrect(c, wx + 14, ay + 5, 16, 16, 3, argb(accent, 0.4f));
         }
         boolean owner = Accounts.isOwner();
-        String name = Accounts.has() ? Accounts.name() : "Zaloguj się";
-        name = textRenderer.trimToWidth(name, sbw - 52);
+        String name = Accounts.has() ? Accounts.name() : "Konto";
+        name = textRenderer.trimToWidth(name, sbw - 50);
+        String sub = owner ? "Właściciel" : (Accounts.has() ? "Online" : "Zaloguj");
         txt(c, name, wx + 36, ay + 4, owner ? 0xFFC83D : txtC, 1f);
-        txt(c, owner ? "Właściciel" : (Accounts.has() ? "Konto" : "Konto KosaVisuals"), wx + 36, ay + 14, C_MUTED, 0.9f);
+        txt(c, textRenderer.trimToWidth(sub, sbw - 50), wx + 36, ay + 14, C_MUTED, 0.9f);
     }
 
     private void sideButton(DrawContext c, int mx, int my, String key, String[] ic, String label, int y) {
