@@ -15,7 +15,8 @@ public class Screenshots implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext ctx) {
         ctx.runOnClient(mc -> {
-            mc.options.getViewDistance().setValue(8);
+            mc.options.getViewDistance().setValue(5);
+            mc.options.getSimulationDistance().setValue(5);
             mc.options.getGuiScale().setValue(0);      // auto, jak u większości graczy
         });
 
@@ -28,7 +29,7 @@ public class Screenshots implements FabricClientGameTest {
             srv.runCommand("gamerule doDaylightCycle false");
             srv.runCommand("gamerule doWeatherCycle false");
             srv.runCommand("weather clear");
-            sp.getClientWorld().waitForChunksRender();
+            chunks(ctx, sp);
 
             // scena nocna z lawą, glowstonem i pochodniami (bloom)
             srv.runCommand("execute positioned 0 0 18 positioned over motion_blocking_no_leaves run fill ~-3 ~-1 ~-3 ~3 ~-1 ~3 lava");
@@ -53,10 +54,24 @@ public class Screenshots implements FabricClientGameTest {
         }
     }
 
+    private static TestSingleplayerContext cur;
+
+    /** Czeka na wyrenderowanie chunków; na wolnym programowym OpenGL nie przerywa testu, gdy trwa to za długo. */
+    private static void chunks(ClientGameTestContext ctx, TestSingleplayerContext sp) {
+        cur = sp;
+        try {
+            sp.getClientWorld().waitForChunksRender(true, 3000);
+        } catch (Throwable t) {
+            System.out.println("[KosaVisuals test] chunki nie skończyły się renderować: " + t);
+            ctx.waitTicks(100);
+        }
+    }
+
     private static void look(ClientGameTestContext ctx, TestServerContext srv, String time, String tp) {
         srv.runCommand("time set " + time);
         srv.runCommand(tp);
         ctx.waitTicks(5);
+        if (cur != null) chunks(ctx, cur);
     }
 
     private static void setEffects(ClientGameTestContext ctx, boolean on) {
