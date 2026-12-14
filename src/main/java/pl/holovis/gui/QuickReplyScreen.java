@@ -25,14 +25,14 @@ public class QuickReplyScreen extends Screen {
         Gfx.rrect(c, x - 1, y - 1, W + 2, H + 2, 10, Gfx.argb(accent, 0.6f));
         Gfx.rrect(c, x, y, W, H, 9, 0xF20E121A);
         String who = to.fromName().isEmpty() ? to.fromMc() : to.fromName();
-        Gfx.text(c, textRenderer, textRenderer.trimToWidth("Odpowiedz: " + who, W - 20), x + 10, y + 9, 0xFFFFFFFF, false);
-        Gfx.text(c, textRenderer, textRenderer.trimToWidth("„" + to.text() + "”", W - 20), x + 10, y + 21, 0xFF7C8598, false);
+        pl.holovis.gui.Ui.text(c, pl.holovis.gui.Ui.trim("Odpowiedz: " + who, W - 20, false), x + 10, y + 9, 0xFFFFFFFF, false);
+        pl.holovis.gui.Ui.text(c, pl.holovis.gui.Ui.trim("„" + to.text() + "”", W - 20, false), x + 10, y + 21, 0xFF7C8598, false);
         Gfx.rrect(c, x + 8, y + 36, W - 16, 20, 5, 0xE0070A10);
         c.drawBorder(x + 8, y + 36, W - 16, 20, Gfx.argb(accent, 0.8f));
         String shown = text + ((System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
-        String vis = shown.length() > 0 && textRenderer.getWidth(shown) > W - 28 ? textRenderer.trimToWidth(shown, W - 28, true) : shown;
-        Gfx.text(c, textRenderer, vis, x + 14, y + 42, 0xFFFFFFFF, false);
-        Gfx.text(c, textRenderer, "Enter - wyślij, Esc - anuluj", x + 10, y + H - 12, 0xFF5E6678, false);
+        String vis = shown.length() > 0 && pl.holovis.gui.Ui.width(shown) > W - 28 ? pl.holovis.gui.Ui.trim(shown, W - 28, true, false) : shown;
+        pl.holovis.gui.Ui.text(c, vis, x + 14, y + 42, 0xFFFFFFFF, false);
+        pl.holovis.gui.Ui.text(c, "Enter - wyślij, Esc - anuluj", x + 10, y + H - 12, 0xFF5E6678, false);
     }
 
     @Override

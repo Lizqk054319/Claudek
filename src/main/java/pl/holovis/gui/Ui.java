@@ -213,6 +213,24 @@ public final class Ui {
 
     public static void text(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, false); }
 
+    /** Tekst z cieniem (dla elementów HUD na jasnym tle świata). */
+    public static void text(DrawContext c, String s, int x, int y, int argb, boolean shadow) {
+        if ((argb >>> 24) < 6 || s == null || s.isEmpty()) return;
+        c.drawText(tr(), t(s, false), x, y, argb, shadow);
+    }
+
+    /** Tekst z gradientem koloru (litera po literze). */
+    public static void gradientText(DrawContext c, String s, int x, int y, int c1, int c2, int alpha, boolean shadow) {
+        if (alpha < 6 || s == null) return;
+        int cx = x, n = Math.max(1, s.length() - 1);
+        for (int i = 0; i < s.length(); i++) {
+            String ch = s.substring(i, i + 1);
+            int col = (alpha << 24) | (lerp(0xFF000000 | c1, 0xFF000000 | c2, i / (float) n) & 0xFFFFFF);
+            c.drawText(tr(), t(ch, false), cx, y, col, shadow);
+            cx += width(ch);
+        }
+    }
+
     public static void bold(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, true); }
 
     private static void draw(DrawContext c, String s, float x, float y, int argb, boolean b) {

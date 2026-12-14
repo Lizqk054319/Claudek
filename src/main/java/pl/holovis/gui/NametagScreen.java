@@ -36,7 +36,7 @@ public class NametagScreen extends Screen {
     private int ox() { return (vw - W) / 2; }
     private int oy() { return (vh - H) / 2; }
     private boolean in(double mx, double my, int x, int y, int w, int h) { return mx >= x && mx < x + w && my >= y && my < y + h; }
-    private void t(DrawContext c, String s, int x, int y, int col) { Gfx.text(c, textRenderer, s, x, y, 0xFF000000 | col, false); }
+    private void t(DrawContext c, String s, int x, int y, int col) { pl.holovis.gui.Ui.text(c, s, x, y, 0xFF000000 | col, false); }
 
     private void box(DrawContext c, int x, int y, int w, int h, boolean hov) {
         Gfx.rrect(c, x, y, w, h, 5, hov ? 0xFF1E2430 : 0xFF151922);
@@ -55,7 +55,7 @@ public class NametagScreen extends Screen {
 
         Gfx.rrect(c, x, y, W, H, 12, 0xF51A1C22);
         String title = "Nametag";
-        t(c, title, x + (W - textRenderer.getWidth(title)) / 2, y + 12, 0xFFFFFF);
+        t(c, title, x + (W - pl.holovis.gui.Ui.width(title)) / 2, y + 12, 0xFFFFFF);
         c.fill(x + 8, y + 28, x + W - 8, y + 29, 0x30FFFFFF);
 
         int cx = x + W - 128, cw = 116;
@@ -65,13 +65,13 @@ public class NametagScreen extends Screen {
             t(c, labels[i], x + 14, ry + 8, 0xECEAF5);
             boolean hov = in(mx, my, cx, ry, cw, 24);
             switch (i) {
-                case 0 -> { box(c, cx + cw - 56, ry, 56, 24, hov); String s = cfg.ntOn ? "ON" : "OFF"; t(c, s, cx + cw - 28 - textRenderer.getWidth(s) / 2, ry + 8, cfg.ntOn ? 0x5CE08A : 0xFF6B7A); }
+                case 0 -> { box(c, cx + cw - 56, ry, 56, 24, hov); String s = cfg.ntOn ? "ON" : "OFF"; t(c, s, cx + cw - 28 - pl.holovis.gui.Ui.width(s) / 2, ry + 8, cfg.ntOn ? 0x5CE08A : 0xFF6B7A); }
                 case 1, 2 -> {
                     box(c, cx, ry, cw, 24, hov);
                     String v = i == 1 ? cfg.ntLine1 : cfg.ntLine2;
                     boolean f = focus == i;
                     String sh = v + (f && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
-                    if (textRenderer.getWidth(sh) > cw - 12) sh = textRenderer.trimToWidth(sh, cw - 12, true);
+                    if (pl.holovis.gui.Ui.width(sh) > cw - 12) sh = pl.holovis.gui.Ui.trim(sh, cw - 12, true, false);
                     t(c, sh, cx + 6, ry + 8, 0xFFFFFF);
                     if (f) c.drawBorder(cx, ry, cw, 24, Gfx.argb(accent, 0.8f));
                 }
@@ -91,10 +91,10 @@ public class NametagScreen extends Screen {
                     Gfx.rrect(c, sx, ry + 11, sw, 3, 1, 0x40FFFFFF);
                     Gfx.rrect(c, sx + (int) (sw * f) - 2, ry + 5, 5, 14, 2, 0xFFFFFFFF);
                     String v = String.format(java.util.Locale.ROOT, "%.1f", cfg.ntHeight);
-                    t(c, v, cx + cw - 6 - textRenderer.getWidth(v), ry + 8, 0xFFFFFF);
+                    t(c, v, cx + cw - 6 - pl.holovis.gui.Ui.width(v), ry + 8, 0xFFFFFF);
                 }
-                case 5 -> { box(c, cx + 16, ry, cw - 16, 24, hov); String s = cfg.ntMode == 0 ? "SINGLE" : "DOUBLE"; t(c, s, cx + 16 + (cw - 16 - textRenderer.getWidth(s)) / 2, ry + 8, 0xFFFFFF); }
-                case 6 -> { box(c, cx + 16, ry, cw - 16, 24, hov); String s = CustomNametag.FONTS[MathHelper.clamp(cfg.ntFont, 0, 2)]; t(c, s, cx + 16 + (cw - 16 - textRenderer.getWidth(s)) / 2, ry + 8, 0xFFFFFF); }
+                case 5 -> { box(c, cx + 16, ry, cw - 16, 24, hov); String s = cfg.ntMode == 0 ? "SINGLE" : "DOUBLE"; t(c, s, cx + 16 + (cw - 16 - pl.holovis.gui.Ui.width(s)) / 2, ry + 8, 0xFFFFFF); }
+                case 6 -> { box(c, cx + 16, ry, cw - 16, 24, hov); String s = CustomNametag.FONTS[MathHelper.clamp(cfg.ntFont, 0, 2)]; t(c, s, cx + 16 + (cw - 16 - pl.holovis.gui.Ui.width(s)) / 2, ry + 8, 0xFFFFFF); }
                 case 7 -> { box(c, cx + 16, ry, cw - 16, 24, hov); Gfx.rrect(c, cx + 22, ry + 5, cw - 28, 14, 4, 0xFF000000 | cfg.ntColor.rgb()); }
                 default -> {
                     box(c, cx + 16, ry, cw - 16, 24, hov);
@@ -154,7 +154,7 @@ public class NametagScreen extends Screen {
                 c.drawText(textRenderer, ic, -textRenderer.getWidth(ic) / 2, 0, 0xFFFFFFFF, false);
             }
             c.getMatrices().pop();
-            t(c, name, bx + (56 - textRenderer.getWidth(name)) / 2, by + 36, 0xECEAF5);
+            t(c, name, bx + (56 - pl.holovis.gui.Ui.width(name)) / 2, by + 36, 0xECEAF5);
             i2++;
         }
     }

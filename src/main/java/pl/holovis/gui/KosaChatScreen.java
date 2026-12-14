@@ -72,7 +72,7 @@ public class KosaChatScreen extends Screen {
         List<String> out = new ArrayList<>();
         String rest = s;
         while (!rest.isEmpty()) {
-            String part = textRenderer.trimToWidth(rest, w);
+            String part = pl.holovis.gui.Ui.trim(rest, w, false);
             if (part.isEmpty()) break;
             if (part.length() < rest.length()) {
                 int sp = part.lastIndexOf(' ');
@@ -99,20 +99,20 @@ public class KosaChatScreen extends Screen {
         Gfx.rrect(c, x, y, W, H, 12, 0xF50E0E15);
         Gfx.rboxV(c, x, y, W, 40, 12, Gfx.argb(accent, 0.14f), Gfx.argb(accent, 0f));
         String title = readOnly ? titleA + "  ↔  " + titleB : titleA;
-        Gfx.text(c, textRenderer, textRenderer.trimToWidth(title, W - 60), x + 14, y + 12, 0xFFFFFFFF, false);
+        pl.holovis.gui.Ui.text(c, pl.holovis.gui.Ui.trim(title, W - 60, false), x + 14, y + 12, 0xFFFFFFFF, false);
         String sub = "Podgląd rozmowy (właściciel)";
         if (!readOnly) {
             KosaNet.User pu = KosaNet.byId(partnerUuid);
             sub = pu == null ? "offline" : (KosaNet.online(pu) ? (pu.server().isEmpty() ? "online (w menu)" : "online: " + pu.server()) : "offline");
             boolean fr = pl.holovis.Accounts.isFriend(partnerUuid);
             String fl = fr ? "\u2713 Znajomy" : "+ Znajomy";
-            int fw = textRenderer.getWidth(fl) + 12;
+            int fw = pl.holovis.gui.Ui.width(fl) + 12;
             Gfx.rrect(c, x + W - 36 - fw, y + 12, fw, 16, 5, fr ? 0x995CE08A : 0x803A4254);
-            Gfx.text(c, textRenderer, fl, x + W - 30 - fw, y + 16, 0xFFFFFFFF, false);
+            pl.holovis.gui.Ui.text(c, fl, x + W - 30 - fw, y + 16, 0xFFFFFFFF, false);
         }
-        Gfx.text(c, textRenderer, sub, x + 14, y + 24, 0xFF7C8598, false);
+        pl.holovis.gui.Ui.text(c, sub, x + 14, y + 24, 0xFF7C8598, false);
         Gfx.rrect(c, x + W - 30, y + 10, 20, 20, 6, 0x803A4254);
-        Gfx.text(c, textRenderer, "x", x + W - 23, y + 16, 0xFFFFFFFF, false);
+        pl.holovis.gui.Ui.text(c, "x", x + W - 23, y + 16, 0xFFFFFFFF, false);
 
         // wiadomości od dołu
         int top = y + 42, bottom = y + H - (readOnly ? 22 : 46);
@@ -125,7 +125,7 @@ public class KosaChatScreen extends Screen {
             boolean mine = readOnly ? m.from().equals(msgs.get(0).from()) : m.from().equals(me);
             List<String> lines = wrap(m.text(), maxW);
             int tw = 0;
-            for (String l : lines) tw = Math.max(tw, textRenderer.getWidth(l));
+            for (String l : lines) tw = Math.max(tw, pl.holovis.gui.Ui.width(l));
             int bh = lines.size() * 10 + 8, bw = tw + 14;
             boolean receipt = !readOnly && mine && "read".equals(m.status()) && (i == msgs.size() - 1 || !msgs.get(i + 1).from().equals(me));
             int extra = receipt ? 11 : 0;
@@ -136,19 +136,19 @@ public class KosaChatScreen extends Screen {
             if (cy + bh > top && cy < bottom) {
                 if (readOnly) {
                     String who = m.fromName().isEmpty() ? m.fromMc() : m.fromName();
-                    Gfx.text(c, textRenderer, who, mine ? x + W - 14 - textRenderer.getWidth(who) : x + 14, cy, 0xFF7C8598, false);
+                    pl.holovis.gui.Ui.text(c, who, mine ? x + W - 14 - pl.holovis.gui.Ui.width(who) : x + 14, cy, 0xFF7C8598, false);
                 }
                 int by = cy + (readOnly ? 10 : 0);
                 Gfx.rrect(c, bx, by, bw, bh, 7, mine ? Gfx.argb(accent, 0.85f) : 0xFF262D3C);
-                for (int k = 0; k < lines.size(); k++) Gfx.text(c, textRenderer, lines.get(k), bx + 7, by + 5 + k * 10, 0xFFFFFFFF, false);
-                if (receipt) Gfx.text(c, textRenderer, "Przeczytano ✓✓", x + W - 14 - textRenderer.getWidth("Przeczytano ✓✓"), by + bh + 2, 0xFF3AA0FF, false);
+                for (int k = 0; k < lines.size(); k++) pl.holovis.gui.Ui.text(c, lines.get(k), bx + 7, by + 5 + k * 10, 0xFFFFFFFF, false);
+                if (receipt) pl.holovis.gui.Ui.text(c, "Przeczytano ✓✓", x + W - 14 - pl.holovis.gui.Ui.width("Przeczytano ✓✓"), by + bh + 2, 0xFF3AA0FF, false);
             }
         }
         // maski górnej i dolnej krawędzi listy
         c.fill(x + 4, y + 40, x + W - 4, top, 0xF50E0E15);
         if (msgs.isEmpty()) {
             String s = readOnly ? "Brak wiadomości" : "Napisz pierwszą wiadomość do " + partnerName;
-            Gfx.text(c, textRenderer, s, x + (W - textRenderer.getWidth(s)) / 2, (top + bottom) / 2, 0xFF5E6678, false);
+            pl.holovis.gui.Ui.text(c, s, x + (W - pl.holovis.gui.Ui.width(s)) / 2, (top + bottom) / 2, 0xFF5E6678, false);
         }
 
         if (!readOnly) {
@@ -156,10 +156,10 @@ public class KosaChatScreen extends Screen {
             Gfx.rrect(c, x + 10, iy, W - 20, 22, 6, 0xE0070A10);
             c.drawBorder(x + 10, iy, W - 20, 22, Gfx.argb(accent, 0.7f));
             String shown = input.isEmpty() ? "Napisz wiadomość... (Enter)" : input + ((System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
-            String vis = textRenderer.getWidth(shown) > W - 36 ? textRenderer.trimToWidth(shown, W - 36, true) : shown;
-            Gfx.text(c, textRenderer, vis, x + 17, iy + 7, input.isEmpty() ? 0xFF5E6678 : 0xFFFFFFFF, false);
+            String vis = pl.holovis.gui.Ui.width(shown) > W - 36 ? pl.holovis.gui.Ui.trim(shown, W - 36, true, false) : shown;
+            pl.holovis.gui.Ui.text(c, vis, x + 17, iy + 7, input.isEmpty() ? 0xFF5E6678 : 0xFFFFFFFF, false);
         }
-        Gfx.text(c, textRenderer, "Właściciele KosaVisuals mogą czytać czaty.", x + 12, y + H - 13, 0xFF4E5668, false);
+        pl.holovis.gui.Ui.text(c, "Właściciele KosaVisuals mogą czytać czaty.", x + 12, y + H - 13, 0xFF4E5668, false);
         c.getMatrices().pop();
     }
 
@@ -170,7 +170,7 @@ public class KosaChatScreen extends Screen {
         if (mx >= x + W - 30 && mx < x + W - 10 && my >= y + 10 && my < y + 30) { close(); return true; }
         if (!readOnly) {
             boolean fr = pl.holovis.Accounts.isFriend(partnerUuid);
-            int fw = textRenderer.getWidth(fr ? "\u2713 Znajomy" : "+ Znajomy") + 12;
+            int fw = pl.holovis.gui.Ui.width(fr ? "\u2713 Znajomy" : "+ Znajomy") + 12;
             if (mx >= x + W - 36 - fw && mx < x + W - 36 && my >= y + 12 && my < y + 28) {
                 if (fr) pl.holovis.Accounts.removeFriend(partnerUuid); else pl.holovis.Accounts.addFriend(partnerUuid);
                 return true;

@@ -64,7 +64,7 @@ public class ConfigScreen extends Screen {
     private int oy() { return (vh - H) / 2; }
 
     private void t(DrawContext c, String s, int x, int y, int rgb, float a) {
-        Gfx.text(c, textRenderer, s, x, y, Gfx.argb(rgb, a * fade), false);
+        pl.holovis.gui.Ui.text(c, s, x, y, Gfx.argb(rgb, a * fade), false);
     }
 
     private void box(DrawContext c, int x, int y, int w, int h, int r, int rgb, float a) {
@@ -121,10 +121,10 @@ public class ConfigScreen extends Screen {
 
         int n = Profiles.count();
         String cnt = n + (n == 1 ? " profil" : " profili");
-        t(c, cnt, x + W - 56 - textRenderer.getWidth(cnt), y + 19, txt, 0.55f);
+        t(c, cnt, x + W - 56 - pl.holovis.gui.Ui.width(cnt), y + 19, txt, 0.55f);
         boolean hx = in(mx, my, x + W - 34, y + 12, 22, 22);
         Gfx.circle(c, x + W - 23, y + 23, 10, Gfx.argb(0xFFFFFF, (hx ? 0.20f : 0.09f) * fade));
-        t(c, "x", x + W - 23 - textRenderer.getWidth("x") / 2, y + 19, txt, 0.9f);
+        t(c, "x", x + W - 23 - pl.holovis.gui.Ui.width("x") / 2, y + 19, txt, 0.9f);
 
         // pole nazwy + Zapisz
         int ix = x + 16, iy = y + 54, iw = W - 32 - 76, ih = 24;
@@ -138,14 +138,14 @@ public class ConfigScreen extends Screen {
         } else {
             t(c, name, ix + 9, iy + 8, txt, 1f);
             if (focus && blink) {
-                int cx = ix + 9 + textRenderer.getWidth(name);
+                int cx = ix + 9 + pl.holovis.gui.Ui.width(name);
                 c.fill(cx, iy + 6, cx + 1, iy + 18, Gfx.argb(txt, fade));
             }
         }
         int bx = x + W - 16 - 68;
         boolean hs = in(mx, my, bx, iy, 68, ih);
         box(c, bx, iy, 68, ih, 8, accent, hs ? 0.55f : 0.32f);
-        t(c, "Zapisz", bx + (68 - textRenderer.getWidth("Zapisz")) / 2, iy + 8, txt, 1f);
+        t(c, "Zapisz", bx + (68 - pl.holovis.gui.Ui.width("Zapisz")) / 2, iy + 8, txt, 1f);
 
         // zakładki
         int ty = y + 88, tw = (W - 32) / 3;
@@ -155,7 +155,7 @@ public class ConfigScreen extends Screen {
             boolean on = tab == i, hov = in(mx, my, tx, ty, tw, 22);
             if (on) box(c, tx + 2, ty + 2, tw - 4, 18, 9, 0xFFFFFF, 0.14f);
             else if (hov) box(c, tx + 2, ty + 2, tw - 4, 18, 9, 0xFFFFFF, 0.06f);
-            t(c, TABS[i], tx + (tw - textRenderer.getWidth(TABS[i])) / 2, ty + 7, txt, on ? 1f : 0.6f);
+            t(c, TABS[i], tx + (tw - pl.holovis.gui.Ui.width(TABS[i])) / 2, ty + 7, txt, on ? 1f : 0.6f);
         }
 
         // lista profili
@@ -165,8 +165,8 @@ public class ConfigScreen extends Screen {
         if (l.isEmpty()) {
             String e1 = "Brak profili";
             String e2 = "Wpisz nazwę i kliknij Zapisz";
-            t(c, e1, x + (W - textRenderer.getWidth(e1)) / 2, ly + 46, txt, 0.7f);
-            t(c, e2, x + (W - textRenderer.getWidth(e2)) / 2, ly + 60, txt, 0.4f);
+            t(c, e1, x + (W - pl.holovis.gui.Ui.width(e1)) / 2, ly + 46, txt, 0.7f);
+            t(c, e2, x + (W - pl.holovis.gui.Ui.width(e2)) / 2, ly + 60, txt, 0.4f);
         }
         for (int r = 0; r < VISIBLE; r++) {
             int idx = scroll + r;
@@ -177,17 +177,17 @@ public class ConfigScreen extends Screen {
             boolean hov = in(mx, my, rx, ry, rw, ROWH - 4);
             box(c, rx, ry, rw, ROWH - 4, 8, 0xFFFFFF, hov ? 0.10f : 0.05f);
             star(c, rx + 9, ry + 9, pr.fav, in(mx, my, rx + 2, ry + 2, 22, ROWH - 8));
-            t(c, textRenderer.trimToWidth(pr.name, rw - 150), rx + 28, ry + 5, txt, 1f);
+            t(c, pl.holovis.gui.Ui.trim(pr.name, rw - 150, false), rx + 28, ry + 5, txt, 1f);
             String sub = pr.loads + (pr.loads == 1 ? " wczytanie" : " wczytań") + "  ·  "
                     + Profiles.ago(Math.max(pr.lastUsed, pr.created));
-            t(c, textRenderer.trimToWidth(sub, rw - 120), rx + 28, ry + 16, txt, 0.45f);
+            t(c, pl.holovis.gui.Ui.trim(sub, rw - 120, false), rx + 28, ry + 16, txt, 0.45f);
             // przyciski po prawej: Kod, x
             int dx = rx + rw - 22, cxk = dx - 44;
             boolean hc = in(mx, my, cxk, ry + 4, 40, 16), hd = in(mx, my, dx, ry + 4, 18, 16);
             box(c, cxk, ry + 4, 40, 16, 6, accent, hc ? 0.45f : (hov ? 0.22f : 0.10f));
-            t(c, "Kod", cxk + (40 - textRenderer.getWidth("Kod")) / 2, ry + 8, txt, hov ? 1f : 0.6f);
+            t(c, "Kod", cxk + (40 - pl.holovis.gui.Ui.width("Kod")) / 2, ry + 8, txt, hov ? 1f : 0.6f);
             box(c, dx, ry + 4, 18, 16, 6, BAD, hd ? 0.55f : (hov ? 0.20f : 0.08f));
-            t(c, "x", dx + (18 - textRenderer.getWidth("x")) / 2, ry + 8, txt, hov ? 1f : 0.6f);
+            t(c, "x", dx + (18 - pl.holovis.gui.Ui.width("x")) / 2, ry + 8, txt, hov ? 1f : 0.6f);
         }
         if (l.size() > VISIBLE) {
             int th = VISIBLE * ROWH - 4, kh = Math.max(14, th * VISIBLE / l.size());
@@ -206,7 +206,7 @@ public class ConfigScreen extends Screen {
             boolean dis = i == 0 && !Profiles.canUndo();
             boolean hov = !dis && in(mx, my, fx, fy, fw, 24);
             box(c, fx, fy, fw, 24, 8, i == 3 ? BAD : accent, dis ? 0.05f : (hov ? 0.40f : 0.18f));
-            t(c, fl[i], fx + (fw - textRenderer.getWidth(fl[i])) / 2, fy + 8, txt, dis ? 0.35f : 1f);
+            t(c, fl[i], fx + (fw - pl.holovis.gui.Ui.width(fl[i])) / 2, fy + 8, txt, dis ? 0.35f : 1f);
         }
 
         c.getMatrices().pop();

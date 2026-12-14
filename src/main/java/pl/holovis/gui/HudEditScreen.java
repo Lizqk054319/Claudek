@@ -66,6 +66,7 @@ public class HudEditScreen extends Screen {
         c.fill(0, 0, width, height, 0x88000000);
         int acc = pl.holovis.HoloConfig.get().guiColor.rgb();
         String hint = "Przeciągnij element  •  kropki w rogach albo kółko myszy = rozmiar  •  R: reset  •  L / ESC: wróć";
+        hint = Ui.trim(hint, width - 40, false);
         int hw = Ui.width(hint) + 24;
         Ui.rrect(c, (width - hw) / 2f, 8, hw, 18, 9, 0xE00B0B11);
         Ui.outline(c, (width - hw) / 2f, 8, hw, 18, 9, 0x22FFFFFF);

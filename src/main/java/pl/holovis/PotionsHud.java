@@ -59,9 +59,9 @@ public final class PotionsHud {
     }
 
     private static int lineWidth(TextRenderer tr, Line ln) {
-        int w = 4 + 14 + 6 + tr.getWidth(ln.name());
-        if (!ln.lvl().isEmpty()) w += 4 + tr.getWidth(ln.lvl());
-        return w + 12 + tr.getWidth(ln.time()) + 7;
+        int w = 4 + 14 + 6 + pl.holovis.gui.Ui.width(ln.name());
+        if (!ln.lvl().isEmpty()) w += 4 + pl.holovis.gui.Ui.width(ln.lvl());
+        return w + 12 + pl.holovis.gui.Ui.width(ln.time()) + 7;
     }
 
     public static int[] size() {
@@ -103,15 +103,15 @@ public final class PotionsHud {
                 Gfx.circle(ctx, ix + 7, iy + 7, 2, 0x88FFFFFF);
             }
             int tx = ix + 14 + 6;
-            ctx.drawText(tr, ln.name(), tx, ry + 5, tc, true);
-            tx += tr.getWidth(ln.name());
+            pl.holovis.gui.Ui.text(ctx, ln.name(), tx, ry + 5, tc, true);
+            tx += pl.holovis.gui.Ui.width(ln.name());
             if (!ln.lvl().isEmpty()) {
-                ctx.drawText(tr, ln.lvl(), tx + 4, ry + 5, 0xFF000000 | Gfx.mix(col, 0xFFFFFF, 0.35f), true);
+                pl.holovis.gui.Ui.text(ctx, ln.lvl(), tx + 4, ry + 5, 0xFF000000 | Gfx.mix(col, 0xFFFFFF, 0.35f), true);
             }
             String t = ln.time();
             boolean blink = ln.low() && (System.currentTimeMillis() / 350) % 2 == 0;
             int tcol = ln.low() ? (blink ? 0xFFFF5A5A : 0xFFFFB0B0) : 0xFFAAB4C8;
-            ctx.drawText(tr, t, x + w - tr.getWidth(t) - 6, ry + 5, tcol, true);
+            pl.holovis.gui.Ui.text(ctx, t, x + w - pl.holovis.gui.Ui.width(t) - 6, ry + 5, tcol, true);
         }
     }
 }

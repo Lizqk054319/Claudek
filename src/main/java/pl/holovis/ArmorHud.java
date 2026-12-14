@@ -138,12 +138,12 @@ public final class ArmorHud {
             if (has) {
                 boolean low = f < 0.15f && (now / 350) % 2 == 0;
                 String pct = (max > 0 || preview) ? Math.round(f * 100) + "%" : "∞";
-                ctx.drawText(tr, pct, tx + (TW - tr.getWidth(pct)) / 2, y + 18, low ? 0xFFFF5A5A : 0xFFF2F5FA, true);
+                pl.holovis.gui.Ui.text(ctx, pct, tx + (TW - pl.holovis.gui.Ui.width(pct)) / 2, y + 18, low ? 0xFFFF5A5A : 0xFFF2F5FA, true);
                 int bx = tx + 4, bw = TW - 8, by = y + TH - 7;
                 Gfx.rrect(ctx, bx, by, bw, 3, 1, 0x30FFFFFF);
                 Gfx.rrect(ctx, bx, by, Math.max(2, (int) (bw * f)), 3, 1, 0xFF000000 | dc);
             } else {
-                ctx.drawText(tr, "-", tx + (TW - tr.getWidth("-")) / 2, y + 18, 0xFF4E5668, false);
+                pl.holovis.gui.Ui.text(ctx, "-", tx + (TW - pl.holovis.gui.Ui.width("-")) / 2, y + 18, 0xFF4E5668, false);
             }
         }
     }

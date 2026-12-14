@@ -50,14 +50,14 @@ public final class SpotifyOverlay {
         StringBuilder cur = new StringBuilder();
         for (String word : text.split(" ")) {
             String test = cur.length() == 0 ? word : cur + " " + word;
-            if (cur.length() > 0 && tr.getWidth(test) > maxW) {
+            if (cur.length() > 0 && pl.holovis.gui.Ui.width(test) > maxW) {
                 out.add(cur.toString());
                 cur = new StringBuilder(word);
             } else {
                 cur = new StringBuilder(test);
             }
-            while (tr.getWidth(cur.toString()) > maxW && cur.length() > 1) {   // bardzo długie "słowo"
-                String head = tr.trimToWidth(cur.toString(), maxW);
+            while (pl.holovis.gui.Ui.width(cur.toString()) > maxW && cur.length() > 1) {   // bardzo długie "słowo"
+                String head = pl.holovis.gui.Ui.trim(cur.toString(), maxW, false);
                 if (head.isEmpty()) break;
                 out.add(head);
                 cur = new StringBuilder(cur.substring(head.length()));
@@ -211,7 +211,7 @@ public final class SpotifyOverlay {
                 c.getMatrices().translate(px + 16, yc, 0f);
                 c.getMatrices().scale(sc, sc, 1f);
                 for (int k = 0; k < bl.size(); k++)
-                    Gfx.text(c, tr, bl.get(k), 0, (int) (-bh / 2f + k * LINE_H), Gfx.argb(col, la), false);
+                    pl.holovis.gui.Ui.text(c, bl.get(k), 0, (int) (-bh / 2f + k * LINE_H), Gfx.argb(col, la), false);
                 c.getMatrices().pop();
             }
         }
@@ -237,9 +237,9 @@ public final class SpotifyOverlay {
             }
         }
         String title = Spotify.title.isEmpty() ? (Spotify.running ? app : "Nie wykryto " + app) : Spotify.title;
-        Gfx.text(c, tr, tr.trimToWidth(title, W - 62), px + 40, hy + 14, Gfx.argb(WHITE, a), false);
+        pl.holovis.gui.Ui.text(c, pl.holovis.gui.Ui.trim(title, W - 62, false), px + 40, hy + 14, Gfx.argb(WHITE, a), false);
         String artist = Spotify.running ? Spotify.artist : (yt ? "Włącz YT Music w przeglądarce" : "Uruchom Spotify na komputerze");
-        Gfx.text(c, tr, tr.trimToWidth(artist, W - 62), px + 40, hy + 26, Gfx.argb(MUTED, a), false);
+        pl.holovis.gui.Ui.text(c, pl.holovis.gui.Ui.trim(artist, W - 62, false), px + 40, hy + 26, Gfx.argb(MUTED, a), false);
 
 
         // przyciemnienie na krawędziach tekstu (płynne wejście/wyjście linii)
@@ -257,9 +257,9 @@ public final class SpotifyOverlay {
             if (fw > 0) Gfx.rrect(c, bx, by, Math.max(4, fw), 4, 2, Gfx.argb(barHover ? GREEN : WHITE, a));
             if (barHover) Gfx.circle(c, bx + fw, by + 2, 5, Gfx.argb(WHITE, a));
             long shown = dragging ? (long) (dragRatio * Spotify.durMs) : Spotify.position();
-            Gfx.text(c, tr, time(shown), bx, by + 9, Gfx.argb(MUTED, a), false);
+            pl.holovis.gui.Ui.text(c, time(shown), bx, by + 9, Gfx.argb(MUTED, a), false);
             String end = time(Spotify.durMs);
-            Gfx.text(c, tr, end, bx + bw - tr.getWidth(end), by + 9, Gfx.argb(MUTED, a), false);
+            pl.holovis.gui.Ui.text(c, end, bx + bw - pl.holovis.gui.Ui.width(end), by + 9, Gfx.argb(MUTED, a), false);
 
             if (live && down && !wasDown && in(mx, my, bx - 4, by - 6, bw + 8, 16)) dragging = true;
             if (dragging) {
@@ -272,7 +272,7 @@ public final class SpotifyOverlay {
         } else {
             dragging = false;
             Gfx.rrect(c, bx, by, bw, 4, 2, Gfx.argb(0x4D4D4D, 0.5f * a));
-            Gfx.text(c, tr, "Przewijanie: Windows 10/11", bx, by + 9, Gfx.argb(DIM, a), false);
+            pl.holovis.gui.Ui.text(c, "Przewijanie: Windows 10/11", bx, by + 9, Gfx.argb(DIM, a), false);
         }
 
         // --- przyciski ---
@@ -313,7 +313,7 @@ public final class SpotifyOverlay {
             if (fw > 0) Gfx.rrect(c, vx, vy - 2, Math.max(4, fw), 4, 2, Gfx.argb(vHover ? GREEN : WHITE, a));
             if (vHover) Gfx.circle(c, vx + fw, vy, 5, Gfx.argb(WHITE, a));
             String pct = Math.round(vol * 100) + "%";
-            Gfx.text(c, tr, pct, px + W - 16 - tr.getWidth(pct), vy - 4, Gfx.argb(MUTED, a), false);
+            pl.holovis.gui.Ui.text(c, pct, px + W - 16 - pl.holovis.gui.Ui.width(pct), vy - 4, Gfx.argb(MUTED, a), false);
             if (live && down && !wasDown && in(mx, my, vx - 4, vy - 6, vw + 8, 13)) volDrag = true;
             if (volDrag) {
                 Spotify.volDragging = true;
@@ -325,7 +325,7 @@ public final class SpotifyOverlay {
             }
         } else {
             Gfx.rrect(c, vx, vy - 2, vw, 4, 2, Gfx.argb(0x4D4D4D, 0.5f * a));
-            Gfx.text(c, tr, "Głośność: Windows 10/11", vx, vy - 13, Gfx.argb(DIM, a), false);
+            pl.holovis.gui.Ui.text(c, "Głośność: Windows 10/11", vx, vy - 13, Gfx.argb(DIM, a), false);
         }
 
         if (live && down && !wasDown && !volDrag) {
@@ -338,6 +338,6 @@ public final class SpotifyOverlay {
     }
 
     private static void center(DrawContext c, TextRenderer tr, String s, int px, int y, int argb) {
-        Gfx.text(c, tr, s, px + (W - tr.getWidth(s)) / 2, y, argb, false);
+        pl.holovis.gui.Ui.text(c, s, px + (W - pl.holovis.gui.Ui.width(s)) / 2, y, argb, false);
     }
 }

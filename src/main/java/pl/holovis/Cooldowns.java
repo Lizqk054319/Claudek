@@ -94,19 +94,19 @@ public final class Cooldowns {
         Gfx.circle(ctx, x + 14, y + 12, 4, 0xFF0C1018);
         ctx.fill(x + 14, y + 9, x + 15, y + 13, Gfx.argb(rgb, 1f));
         ctx.fill(x + 14, y + 12, x + 17, y + 13, Gfx.argb(rgb, 1f));
-        Gfx.text(ctx, tr, "Cooldowns", x + 26, y + 8, 0xFFE8EEF8, false);
+        pl.holovis.gui.Ui.text(ctx, "Cooldowns", x + 26, y + 8, 0xFFE8EEF8, false);
 
         for (int i = 0; i < n; i++) {
             int ry = y + 24 + i * 20;
             Gfx.rrect(ctx, x + 6, ry, W - 12, 18, 5, 0x30FFFFFF);
             Gfx.rrect(ctx, x + 8, ry + 1, 16, 16, 4, 0x40000000);
             ctx.drawItem(stacks.get(i), x + 8, ry + 1);
-            String name = tr.trimToWidth(stacks.get(i).getName().getString(), W - 12 - 64);
-            Gfx.text(ctx, tr, name, x + 28, ry + 5, 0xFFE8EEF8, false);
+            String name = pl.holovis.gui.Ui.trim(stacks.get(i).getName().getString(), W - 12 - 64, false);
+            pl.holovis.gui.Ui.text(ctx, name, x + 28, ry + 5, 0xFFE8EEF8, false);
             String t = times.get(i);
-            int pw = tr.getWidth(t) + 12;
+            int pw = pl.holovis.gui.Ui.width(t) + 12;
             Gfx.rrect(ctx, x + W - 8 - pw, ry + 2, pw, 14, 7, Gfx.argb(rgb, 0.85f));
-            Gfx.text(ctx, tr, t, x + W - 8 - pw + 6, ry + 5, 0xFFFFFFFF, false);
+            pl.holovis.gui.Ui.text(ctx, t, x + W - 8 - pw + 6, ry + 5, 0xFFFFFFFF, false);
         }
     }
 }
