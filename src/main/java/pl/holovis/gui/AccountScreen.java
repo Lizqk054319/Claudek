@@ -60,7 +60,7 @@ public class AccountScreen extends Screen {
         HoloConfig c = HoloConfig.get();
         List<Feature> l = new ArrayList<>();
         l.add(new Feature("Hitbox Customizer", () -> c.hitboxEnabled));
-        l.add(new Feature("Target ESP", () -> c.targetEsp));
+        l.add(new Feature("Target Effect", () -> c.targetEsp));
         l.add(new Feature("Hit Color", () -> c.hitColor));
         l.add(new Feature("Kill Effect", () -> c.killFx));
         l.add(new Feature("Damage Numbers", () -> c.dmgNumbers));
@@ -73,6 +73,9 @@ public class AccountScreen extends Screen {
         l.add(new Feature("Custom Sky", () -> c.skyEnabled));
         l.add(new Feature("Motion Blur", () -> c.motionBlur));
         l.add(new Feature("Color Saturation", () -> c.colorGrade));
+        l.add(new Feature("Bloom", () -> c.bloom));
+        l.add(new Feature("Atmosfera", () -> c.atmosphere));
+        l.add(new Feature("Promienie słońca", () -> c.godRays));
         l.add(new Feature("Halo", () -> c.halo));
         l.add(new Feature("Jump Circles", () -> c.jumpCircles));
         l.add(new Feature("World Particles", () -> c.worldParticles));

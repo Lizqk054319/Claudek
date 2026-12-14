@@ -4,7 +4,7 @@ Prawy Shift otwiera menu z kolumnami modułów (przeciągaj panele za nagłówek
 **L** w menu otwiera edytor HUD. Przycisk **Configi** jest pod wyszukiwarką.
 
 ## Moduły (kategorie: PVP, Animations, Sounds, World, HUD, Client)
-- **PVP:** **Hitbox Customizer**, **Target ESP** (pierścień, okrąg pod nogami albo **Duszki** – dwa kółka z czarnym środkiem i wyraźną
+- **PVP:** **Hitbox Customizer**, **Target Effect** (pierścień, okrąg pod nogami albo **Duszki** – dwa kółka z czarnym środkiem i wyraźną
   smugą o regulowanej grubości), **Hit Color** (zmienia kolor mignięcia trafionego gracza / moba na cały model, z suwakiem mocy),
   **Kill Effect** (tryby: Duch, Piorun, Duch + piorun, **Kosiarz** – postać z kosą pojawia się po prawej
   i wybija zabitego gracza w lewo; czas ducha, wysokość i prędkość wyrzutu, kolory), **Totem POP** (własny dźwięk zbicia totemu), **Damage Numbers** (rozmiar, kolor).
@@ -20,11 +20,13 @@ Prawy Shift otwiera menu z kolumnami modułów (przeciągaj panele za nagłówek
   Głośność do 300% (głośniejsze ustawienia nakładają kopie dźwięku). Kill Sound ma przełącznik **Moby**.
   Własne .wav: przeciągnij na okno gry przy otwartym menu albo wrzuć do `config/holovis/sounds`.
 - **Graphics (nowe w 2.0, wersja testowa):** własny potok efektów obrazu na shaderach GLSL:
-  - **Jakość** – Low / Medium / High / Ultra (ustawia zestaw efektów) + pomiar kosztu na karcie graficznej w ms,
-  - **Bloom** – jasne światła (słońce, lawa, pochodnie, glowstone) delikatnie świecą; moc i próg jasności,
-  - **Atmosfera** – mgła powietrzna w oddali z bufora głębi (w kolorze mgły gry) i kolory pory dnia
-    (ciepła złota godzina o świcie i zachodzie, chłodniejsza noc, spokojniejsze kolory w deszczu),
-  - **Obraz** – winieta i wyostrzenie,
+  - **Jakość** – Low / Medium / High / Ultra (ustawia zestaw efektów i ich dokładność) + pomiar kosztu na karcie graficznej w ms,
+  - **Bloom** – wielopoziomowa poświata jasnych świateł (lawa, pochodnie, glowstone, słońce); źródło zachowuje kolor,
+    jasne niebo, chmury i śnieg nie robią mlecznej mgiełki; moc i próg jasności,
+  - **Atmosfera** – mgła w oddali (z bufora głębi), mgła w dolinach o świcie / w nocy / w deszczu, światło słońca
+    rozpraszane w mgle (złota poświata w stronę słońca), kolory pory dnia; znika w jaskiniach, pod wodą i w lawie,
+  - **Promienie słońca** – smugi światła przez chmury i zza gór, gdy patrzysz w stronę słońca,
+  - **Obraz** – winieta i wyostrzenie (bez jasnych obwódek),
   - przeniesione tu: **Color Saturation** i **Motion Blur**.
   Przy włączonym shaderpacku Iris efekty świata wyłączają się same, żeby się nie nakładać.
 - **World:** Custom Sky, **Halo** (aureola nad głową, domyślnie złota, dowolny kolor, regulowana wysokość; siebie widzisz w F5), **Aspect Ratio**
@@ -87,4 +89,4 @@ Otwórz czat i najedź na element Spotify: tekst piosenki (lrclib.net), pasek pr
 Skróty (Sterowanie → KosaVisuals): `[` poprzedni, `]` następny, `\` pauza/play.
 
 ## Uwaga przy aktualizacji
-Plik moda nazywa się `KosaVisuals-2.0.0-test.1.jar`. Usuń ze `mods` starsze `KosaVisuals-*.jar` / `holovis-*.jar`.
+Plik moda nazywa się `KosaVisuals-2.0.0-test.2.jar`. Usuń ze `mods` starsze `KosaVisuals-*.jar` / `holovis-*.jar`.

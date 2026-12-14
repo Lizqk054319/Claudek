@@ -167,6 +167,10 @@ public class HoloConfig {
     public float hazeStrength = 0.45f;   // 0..1: mgła powietrzna w oddali
     public boolean todColors = true;     // kolory pory dnia (złota godzina, chłodna noc)
     public float todStrength = 0.6f;     // 0..1
+    public float heightFog = 0.5f;       // mgła w dolinach 0..1
+    public float sunScatter = 0.6f;      // rozpraszanie światła wokół słońca 0..1
+    public boolean godRays = true;       // promienie słońca
+    public float godRaysIntensity = 0.5f;
     public boolean imageFx = true;
     public float vignette = 0.28f;       // 0..1
     public float sharpen = 0f;           // 0..1

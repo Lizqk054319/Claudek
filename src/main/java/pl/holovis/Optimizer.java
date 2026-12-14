@@ -141,9 +141,9 @@ public final class Optimizer {
     private record Fx(String field, String label, int level) {}
     private static final Fx[] FX = {
             new Fx("motionBlur", "Motion Blur", 0), new Fx("worldParticles", "World Particles", 0),
-            new Fx("bloom", "Bloom", 1), new Fx("imageFx", "Obraz (winieta, wyostrzenie)", 1), new Fx("atmosphere", "Atmosfera", 2),
+            new Fx("bloom", "Bloom", 1), new Fx("imageFx", "Obraz (winieta, wyostrzenie)", 1), new Fx("atmosphere", "Atmosfera", 2), new Fx("godRays", "Promienie słońca", 1),
             new Fx("colorGrade", "Color Saturation", 1), new Fx("jumpCircles", "Jump Circles", 1), new Fx("halo", "Halo", 1),
-            new Fx("skyEnabled", "Custom Sky", 2), new Fx("targetEsp", "Target ESP", 2),
+            new Fx("skyEnabled", "Custom Sky", 2), new Fx("targetEsp", "Target Effect", 2),
             new Fx("dmgNumbers", "Damage Numbers", 3), new Fx("killFx", "Kill Effect", 3)};
 
     private static Field field(String n) {

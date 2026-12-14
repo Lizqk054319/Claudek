@@ -7,9 +7,15 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.Window;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.LightType;
 import net.minecraft.world.World;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -22,19 +28,22 @@ import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GLCapabilities;
 
 /**
- * Efekty pełnoekranowe na własnym shaderze (czyste OpenGL, bez mixinów w potoku renderowania):
- *  - Bloom: jasne miejsca (słońce, lawa, pochodnie, glowstone) delikatnie świecą,
- *  - Atmosfera: mgła powietrzna w oddali (z bufora głębi) w kolorze mgły gry + kolory pory dnia,
- *  - Obraz: winieta i wyostrzenie,
- *  - Motion Blur, Color Saturation (korekcja kolorów), rozmycie tła menu.
- * Przed każdym przejściem zapisujemy stan OpenGL, a po nim go przywracamy, żeby nie psuć renderowania gry.
- * Gdy coś się nie uda (np. shader się nie skompiluje), efekty się wyłączają zamiast wysypać grę.
- * Przy aktywnym shaderpacku Iris efekty świata są pomijane (shaderpack robi własne).
+ * Efekty pełnoekranowe KosaVisuals na własnym shaderze (czyste OpenGL, bez mixinów w potoku renderowania).
+ *
+ * Kolejność w klatce (koniec renderu świata, przed ręką i HUD):
+ *  1. kopia klatki,
+ *  2. Bloom: wycięcie jasnych miejsc -> łańcuch zmniejszeń (13 próbek) -> powiększenia (filtr namiotowy),
+ *  3. Promienie słońca: rozmycie radialne nieba w stronę słońca (chmury i teren rzucają cień w promieniach),
+ *  4. złożenie: wyostrzenie, atmosfera (mgła w oddali + mgła w dolinach + rozpraszanie światła wokół słońca),
+ *     kolory pory dnia, bloom, promienie, winieta, dithering,
+ *  5. Motion Blur, powrót do bufora gry.
+ * Stan OpenGL jest zapisywany i przywracany. Błąd shadera wyłącza efekty zamiast wysypać grę.
+ * Przy aktywnym shaderpacku Iris efekty świata są pomijane.
  */
 public final class PostFx {
     private PostFx() {}
 
-    private static final String VS = """
+    static final String VS = """
             #version 150
             out vec2 uv;
             void main() {
@@ -44,21 +53,31 @@ public final class PostFx {
             }
             """;
 
-    private static final String FS = """
+    static final String FS = """
             #version 150
             uniform sampler2D uTex;
             uniform sampler2D uPrev;
             uniform sampler2D uDepth;
-            uniform int uMode;      // 0 mieszanie z poprz. klatką, 1 rozmycie, 2 kopia, 3 kolory, 4 jasne miejsca, 5 złożenie
-            uniform int uFlags;     // dla 5: 1 mgła, 2 bloom, 4 kolory
+            uniform sampler2D uRays;
+            uniform int uMode;      // 0 motion blur, 1 gauss, 2 kopia, 3 kolory, 4 jasne miejsca, 5 złożenie, 6 zmniejszenie, 7 powiększenie, 8 promienie
+            uniform int uFlags;     // dla 5: 1 atmosfera, 2 bloom, 4 kolory, 8 promienie
+            uniform int uIters;
             uniform float uMix;
             uniform vec2 uStep;
+            uniform vec2 uSunUv;
             uniform vec4 uGrade;    // nasycenie, kontrast, jasność, ciepło
             uniform vec4 uProj;     // m22, m32, początek mgły, koniec mgły (bloki)
-            uniform vec4 uHaze;     // kolor mgły rgb, siła
-            uniform vec4 uFx;       // moc bloomu, winieta, wyostrzenie, -
+            uniform vec4 uCam;      // P00, P11, wysokość kamery nad poziomem morza, -
+            uniform vec4 uHaze;     // kolor mgły rgb, siła mgły w oddali
+            uniform vec4 uHeight;   // gęstość mgły w dolinach, spadek z wysokością (bloki), siła rozpraszania, -
+            uniform vec4 uSun;      // kierunek światła (świat) xyz, widoczność
+            uniform vec4 uSunCol;   // kolor światła rgb, -
+            uniform vec4 uFx;       // moc bloomu, winieta, wyostrzenie, moc promieni
+            uniform mat3 uViewInv;  // obrót widok -> świat
             in vec2 uv;
             out vec4 frag;
+
+            const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
             vec3 grade(vec3 c) {
                 c = (c - 0.5) * uGrade.y + 0.5;
@@ -71,63 +90,138 @@ public final class PostFx {
 
             float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
+            vec3 tap(sampler2D s, vec2 o) { return texture(s, uv + o * uStep).rgb; }
+
+            // jasność do bloomu: kolorowe światła (lawa, pochodnie) liczą się mocniej niż biały śnieg czy chmury
+            vec3 brightPart(vec3 c) {
+                float mx = max(c.r, max(c.g, c.b));
+                float mn = min(c.r, min(c.g, c.b));
+                float sat = (mx - mn) / max(mx, 1e-4);
+                // obraz gry jest w zakresie 0..1, więc próg jest miękki: pełna jasność = pełny udział
+                float w = smoothstep(uMix - 0.1, 1.0, mx);
+                w *= mix(0.12, 1.0, smoothstep(0.2, 0.65, sat));
+                return c * w;
+            }
+
+            // niebo (brak głębi) świeci tylko przy samym słońcu/księżycu: bez mlecznej mgiełki z jasnego nieba
+            float skyMask(vec2 o) {
+                if ((uFlags & 16) == 0) return 1.0;
+                return texture(uDepth, uv + o * uStep).r >= 0.99999 ? 0.0 : 1.0;
+            }
+
             void main() {
                 if (uMode == 0) {
-                    vec3 c = texture(uTex, uv).rgb;
-                    vec3 p = texture(uPrev, uv).rgb;
-                    frag = vec4(mix(c, p, uMix), 1.0);
+                    frag = vec4(mix(texture(uTex, uv).rgb, texture(uPrev, uv).rgb, uMix), 1.0);
                 } else if (uMode == 1) {
                     vec3 c = texture(uTex, uv).rgb * 0.2270270270;
-                    c += (texture(uTex, uv + uStep).rgb + texture(uTex, uv - uStep).rgb) * 0.1945945946;
-                    c += (texture(uTex, uv + uStep * 2.0).rgb + texture(uTex, uv - uStep * 2.0).rgb) * 0.1216216216;
-                    c += (texture(uTex, uv + uStep * 3.0).rgb + texture(uTex, uv - uStep * 3.0).rgb) * 0.0540540541;
-                    c += (texture(uTex, uv + uStep * 4.0).rgb + texture(uTex, uv - uStep * 4.0).rgb) * 0.0162162162;
+                    c += (tap(uTex, vec2(1.0)) + tap(uTex, vec2(-1.0))) * 0.1945945946;
+                    c += (tap(uTex, vec2(2.0)) + tap(uTex, vec2(-2.0))) * 0.1216216216;
+                    c += (tap(uTex, vec2(3.0)) + tap(uTex, vec2(-3.0))) * 0.0540540541;
+                    c += (tap(uTex, vec2(4.0)) + tap(uTex, vec2(-4.0))) * 0.0162162162;
                     frag = vec4(c, 1.0);
                 } else if (uMode == 2) {
                     frag = vec4(texture(uTex, uv).rgb, 1.0);
                 } else if (uMode == 3) {
                     frag = vec4(grade(texture(uTex, uv).rgb), 1.0);
                 } else if (uMode == 4) {
-                    // jasne miejsca: 4 próbki (stabilny obraz bez migotania) + miękki próg
-                    vec3 c = texture(uTex, uv + vec2(uStep.x, uStep.y)).rgb + texture(uTex, uv + vec2(-uStep.x, uStep.y)).rgb
-                           + texture(uTex, uv + vec2(uStep.x, -uStep.y)).rgb + texture(uTex, uv - uStep).rgb;
-                    c *= 0.25;
-                    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-                    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
-                    float sat = (mx - mn) / max(mx, 0.0001);
-                    float knee = 0.12;
-                    float s = clamp(l - uMix + knee, 0.0, 2.0 * knee);
-                    s = s * s / (4.0 * knee + 0.0001);
-                    float w = max(s, l - uMix) / max(l, 0.0001);
-                    w *= 0.55 + 0.45 * sat;   // ciepłe, nasycone światła (lawa, pochodnie) mocniej niż biały śnieg
-                    frag = vec4(c * w, 1.0);
+                    // 4 próbki dwuliniowe (= 16 pikseli) ze średnią ważoną jasnością: brak migających pojedynczych pikseli
+                    vec3 a = tap(uTex, vec2(-1.0, 1.0)), b = tap(uTex, vec2(1.0, 1.0));
+                    vec3 c = tap(uTex, vec2(-1.0, -1.0)), d = tap(uTex, vec2(1.0, -1.0));
+                    float wa = 1.0 / (1.0 + dot(a, LUMA)), wb = 1.0 / (1.0 + dot(b, LUMA));
+                    float wc = 1.0 / (1.0 + dot(c, LUMA)), wd = 1.0 / (1.0 + dot(d, LUMA));
+                    vec3 m = (a * wa + b * wb + c * wc + d * wd) / (wa + wb + wc + wd);
+                    float solid = 0.25 * (skyMask(vec2(-1.0, 1.0)) + skyMask(vec2(1.0, 1.0)) + skyMask(vec2(-1.0, -1.0)) + skyMask(vec2(1.0, -1.0)));
+                    float sun = smoothstep(0.93, 0.99, min(m.r, min(m.g, m.b)));
+                    frag = vec4(brightPart(m) * solid + m * (1.0 - solid) * sun * 0.6, 1.0);
+                } else if (uMode == 6) {
+                    vec3 e = tap(uTex, vec2(0.0));
+                    vec3 a = tap(uTex, vec2(-2.0, 2.0)), b = tap(uTex, vec2(0.0, 2.0)), c = tap(uTex, vec2(2.0, 2.0));
+                    vec3 d = tap(uTex, vec2(-2.0, 0.0)), f = tap(uTex, vec2(2.0, 0.0));
+                    vec3 g = tap(uTex, vec2(-2.0, -2.0)), h = tap(uTex, vec2(0.0, -2.0)), i = tap(uTex, vec2(2.0, -2.0));
+                    vec3 j = tap(uTex, vec2(-1.0, 1.0)), k = tap(uTex, vec2(1.0, 1.0));
+                    vec3 l = tap(uTex, vec2(-1.0, -1.0)), m = tap(uTex, vec2(1.0, -1.0));
+                    vec3 r = e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
+                    frag = vec4(r, 1.0);
+                } else if (uMode == 7) {
+                    vec3 t = (tap(uPrev, vec2(-1.0, 1.0)) + tap(uPrev, vec2(1.0, 1.0)) + tap(uPrev, vec2(-1.0, -1.0)) + tap(uPrev, vec2(1.0, -1.0)))
+                           + (tap(uPrev, vec2(0.0, 1.0)) + tap(uPrev, vec2(-1.0, 0.0)) + tap(uPrev, vec2(1.0, 0.0)) + tap(uPrev, vec2(0.0, -1.0))) * 2.0
+                           + tap(uPrev, vec2(0.0)) * 4.0;
+                    frag = vec4(texture(uTex, uv).rgb + t * (uMix / 16.0), 1.0);
+                } else if (uMode == 8) {
+                    // promienie: zbieramy jasne niebo na drodze do słońca; teren i chmury (mają głębię) przesłaniają
+                    vec2 d = (uSunUv - uv) / float(uIters) * 0.92;
+                    vec2 p = uv + d * hash(uv * 517.3);
+                    float acc = 0.0, decay = 1.0;
+                    for (int i = 0; i < uIters; i++) {
+                        p += d;
+                        vec2 q = clamp(p, vec2(0.001), vec2(0.999));
+                        if (texture(uDepth, q).r >= 0.99999) {
+                            float l = max(dot(texture(uTex, q).rgb, LUMA) - 0.3, 0.0);
+                            vec2 s = (q - uSunUv) * vec2(uMix, 1.0);
+                            acc += l * (0.06 + exp(-dot(s, s) * 10.0)) * decay;
+                        }
+                        decay *= 0.975;
+                    }
+                    frag = vec4(vec3(acc * 2.4 / float(uIters)), 1.0);
                 } else {
                     vec3 c = texture(uTex, uv).rgb;
                     if (uFx.z > 0.001) {
-                        vec3 n = texture(uTex, uv + vec2(uStep.x, 0.0)).rgb + texture(uTex, uv - vec2(uStep.x, 0.0)).rgb
-                               + texture(uTex, uv + vec2(0.0, uStep.y)).rgb + texture(uTex, uv - vec2(0.0, uStep.y)).rgb;
-                        c = clamp(c + (c - n * 0.25) * uFx.z, 0.0, 1.0);
+                        vec3 n = tap(uTex, vec2(1.0, 0.0)) + tap(uTex, vec2(-1.0, 0.0)) + tap(uTex, vec2(0.0, 1.0)) + tap(uTex, vec2(0.0, -1.0));
+                        vec3 sharp = c + (c - n * 0.25) * uFx.z;
+                        // bez jasnych/ciemnych obwódek: wynik zostaje w zakresie sąsiadów
+                        vec3 lo = min(c, min(tap(uTex, vec2(1.0, 0.0)), tap(uTex, vec2(0.0, 1.0))));
+                        vec3 hi = max(c, max(tap(uTex, vec2(-1.0, 0.0)), tap(uTex, vec2(0.0, -1.0))));
+                        c = clamp(sharp, lo - 0.04, hi + 0.04);
                     }
                     if ((uFlags & 1) != 0) {
-                        float d = texture(uDepth, uv).r;
-                        if (d < 0.99999) {
-                            float dist = uProj.y / ((d * 2.0 - 1.0) + uProj.x);
+                        float dz = texture(uDepth, uv).r;
+                        if (dz < 0.99999) {
+                            vec2 ndc = uv * 2.0 - 1.0;
+                            vec3 rv = vec3(ndc.x / uCam.x, ndc.y / uCam.y, -1.0);
+                            float zl = uProj.y / ((dz * 2.0 - 1.0) + uProj.x);
+                            float dist = zl * length(rv);
+                            vec3 rw = normalize(uViewInv * rv);
+
+                            // mgła w oddali (zlewanie z niebem)
                             float t = clamp((dist - uProj.z) / max(uProj.w - uProj.z, 1.0), 0.0, 1.0);
-                            float f = (1.0 - exp(-2.4 * t)) / (1.0 - exp(-2.4));
-                            c = mix(c, uHaze.rgb, f * uHaze.a);
+                            float f1 = pow(t, 2.0) * uHaze.a;     // bliski teren zostaje czysty, mgła narasta z odległością
+
+                            // mgła w dolinach: gęstsza nisko, liczona analitycznie wzdłuż promienia
+                            float tau = 0.0;
+                            if (uHeight.x > 0.0) {
+                                float H = uHeight.y;
+                                float k = rw.y * dist / H;
+                                float shape = abs(k) > 1e-3 ? (1.0 - exp(-k)) / k : 1.0;
+                                tau = uHeight.x * exp(-clamp(uCam.z, -8.0, 200.0) / H) * dist * shape;
+                            }
+                            float f = 1.0 - (1.0 - f1) * exp(-tau);
+
+                            // rozpraszanie: mgła w stronę słońca świeci jego kolorem (złota godzina!)
+                            float mu = dot(rw, uSun.xyz);
+                            float g = 0.72;
+                            float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
+                            vec3 fogC = uHaze.rgb + uSunCol.rgb * (phase * 0.075 * uHeight.z * uSun.w);
+                            c = mix(c, min(fogC, vec3(1.0)), clamp(f, 0.0, 0.97));
                         }
                     }
                     if ((uFlags & 4) != 0) c = grade(c);
                     if ((uFlags & 2) != 0) {
-                        vec3 b = clamp(texture(uPrev, uv).rgb * uFx.x, 0.0, 1.0);
+                        vec3 b = texture(uPrev, uv).rgb * uFx.x;
+                        b = b / (1.0 + b);                 // miękkie ograniczenie, bez przepaleń
+                        // źródło światła zachowuje swój kolor (lawa zostaje pomarańczowa), poświata idzie na otoczenie
+                        b *= 1.0 - 0.65 * smoothstep(0.55, 1.0, max(c.r, max(c.g, c.b)));
                         c = 1.0 - (1.0 - c) * (1.0 - b);
+                    }
+                    if ((uFlags & 8) != 0) {
+                        vec3 r = clamp(texture(uRays, uv).r * uFx.w * uSunCol.rgb, 0.0, 1.0);
+                        c = 1.0 - (1.0 - c) * (1.0 - r);
                     }
                     if (uFx.y > 0.001) {
                         vec2 q = (uv - 0.5) * vec2(1.0, 0.82);
                         float r = length(q) * 1.414;
                         c *= 1.0 - uFx.y * smoothstep(0.42, 1.05, r);
                     }
-                    c += (hash(uv * 1013.7) - 0.5) / 255.0;   // lekki dithering: brak "pasków" w gradientach nieba
+                    c += (hash(uv * 1013.7) - 0.5) / 255.0;
                     frag = vec4(c, 1.0);
                 }
             }
@@ -135,26 +229,33 @@ public final class PostFx {
 
     private static boolean inited, failed, depthFailed;
     private static int prog, vao;
-    private static int uTex, uPrev, uDepth, uMode, uFlags, uMix, uStep, uGrade, uProj, uHaze, uFx;
+    private static int uTex, uPrev, uDepth, uRays, uMode, uFlags, uIters, uMix, uStep, uSunUv, uGrade, uProj, uCam, uHaze, uHeight,
+            uSun, uSunCol, uFx, uViewInv;
 
-    // pełna rozdzielczość: kopia klatki, złożony obraz, dwie tekstury na wynik (ping-pong dla motion blura)
+    // pełna rozdzielczość
     private static int fw, fh;
     private static int curTex, compTex, compFbo;
     private static final int[] resTex = new int[2], resFbo = new int[2];
     private static int rd;
     private static boolean havePrev;
     private static long lastNs = System.nanoTime();
+    private static float frameDt = 0.016f;
 
-    // bloom: 1/2 (zmniejszenie) i 1/4 rozdzielczości (jasne miejsca + rozmycie)
-    private static int hw, hh, halfTex, halfFbo, qw, qh;
-    private static final int[] bloomTex = new int[2], bloomFbo = new int[2];
+    // bloom: poziomy 1/2, 1/4, 1/8 ... (w dół) i bufory powiększeń (w górę)
+    private static final int MAX_LV = 6;
+    private static final int[] lvW = new int[MAX_LV], lvH = new int[MAX_LV];
+    private static final int[] dnTex = new int[MAX_LV], dnFbo = new int[MAX_LV], upTex = new int[MAX_LV], upFbo = new int[MAX_LV];
 
-    // 1/4 rozdzielczości: rozmycie tła menu
+    // promienie: 1/4 rozdzielczości
+    private static int rw4, rh4, raysTex, raysFbo;
+
+    // rozmycie tła menu: 1/4
     private static int bw, bh;
     private static final int[] blurTex = new int[2], blurFbo = new int[2];
 
     // zapisany stan OpenGL
-    private static int sDraw, sRead, sProg, sVao, sActive, sTex0, sTex1, sTex2;
+    private static int sDraw, sRead, sProg, sVao, sActive;
+    private static final int[] sTex = new int[4];
     private static final int[] sVp = new int[4];
     private static boolean sBlend, sDepth, sCull, sScissor;
 
@@ -164,12 +265,10 @@ public final class PostFx {
         sProg = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         sVao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
         sActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        sTex0 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-        GL13.glActiveTexture(GL13.GL_TEXTURE1);
-        sTex1 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-        GL13.glActiveTexture(GL13.GL_TEXTURE2);
-        sTex2 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        for (int i = 0; i < 4; i++) {
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + i);
+            sTex[i] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        }
         GL13.glActiveTexture(sActive);
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, sVp);
         sBlend = GL11.glIsEnabled(GL11.GL_BLEND);
@@ -183,12 +282,10 @@ public final class PostFx {
         GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, sRead);
         GL20.glUseProgram(sProg);
         GL30.glBindVertexArray(sVao);
-        GL13.glActiveTexture(GL13.GL_TEXTURE2);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, sTex2);
-        GL13.glActiveTexture(GL13.GL_TEXTURE1);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, sTex1);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, sTex0);
+        for (int i = 3; i >= 0; i--) {
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + i);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, sTex[i]);
+        }
         GL13.glActiveTexture(sActive);
         GL11.glViewport(sVp[0], sVp[1], sVp[2], sVp[3]);
         setCap(GL11.GL_BLEND, sBlend);
@@ -210,6 +307,8 @@ public final class PostFx {
         return s;
     }
 
+    private static int loc(String n) { return GL20.glGetUniformLocation(prog, n); }
+
     private static void init() {
         if (inited) return;
         inited = true;
@@ -223,22 +322,17 @@ public final class PostFx {
                 throw new IllegalStateException("link: " + GL20.glGetProgramInfoLog(prog, 2048));
             GL20.glDeleteShader(vs);
             GL20.glDeleteShader(fs);
-            uTex = GL20.glGetUniformLocation(prog, "uTex");
-            uPrev = GL20.glGetUniformLocation(prog, "uPrev");
-            uDepth = GL20.glGetUniformLocation(prog, "uDepth");
-            uMode = GL20.glGetUniformLocation(prog, "uMode");
-            uFlags = GL20.glGetUniformLocation(prog, "uFlags");
-            uMix = GL20.glGetUniformLocation(prog, "uMix");
-            uStep = GL20.glGetUniformLocation(prog, "uStep");
-            uGrade = GL20.glGetUniformLocation(prog, "uGrade");
-            uProj = GL20.glGetUniformLocation(prog, "uProj");
-            uHaze = GL20.glGetUniformLocation(prog, "uHaze");
-            uFx = GL20.glGetUniformLocation(prog, "uFx");
+            uTex = loc("uTex"); uPrev = loc("uPrev"); uDepth = loc("uDepth"); uRays = loc("uRays");
+            uMode = loc("uMode"); uFlags = loc("uFlags"); uIters = loc("uIters"); uMix = loc("uMix");
+            uStep = loc("uStep"); uSunUv = loc("uSunUv"); uGrade = loc("uGrade"); uProj = loc("uProj");
+            uCam = loc("uCam"); uHaze = loc("uHaze"); uHeight = loc("uHeight"); uSun = loc("uSun");
+            uSunCol = loc("uSunCol"); uFx = loc("uFx"); uViewInv = loc("uViewInv");
             vao = GL30.glGenVertexArrays();
             GL20.glUseProgram(prog);
             GL20.glUniform1i(uTex, 0);
             GL20.glUniform1i(uPrev, 1);
             GL20.glUniform1i(uDepth, 2);
+            GL20.glUniform1i(uRays, 3);
         } catch (Throwable t) {
             failed = true;
             System.err.println("[KosaVisuals] PostFx wyłączony: " + t);
@@ -274,16 +368,20 @@ public final class PostFx {
     private static void freeFull() {
         del(curTex, 0);
         del(compTex, compFbo);
-        del(halfTex, halfFbo);
+        del(raysTex, raysFbo);
+        curTex = compTex = compFbo = raysTex = raysFbo = 0;
         for (int i = 0; i < 2; i++) {
             del(resTex[i], resFbo[i]);
-            del(bloomTex[i], bloomFbo[i]);
-            resTex[i] = resFbo[i] = bloomTex[i] = bloomFbo[i] = 0;
+            resTex[i] = resFbo[i] = 0;
         }
-        curTex = compTex = compFbo = halfTex = halfFbo = 0;
+        for (int i = 0; i < MAX_LV; i++) {
+            del(dnTex[i], dnFbo[i]);
+            del(upTex[i], upFbo[i]);
+            dnTex[i] = dnFbo[i] = upTex[i] = upFbo[i] = 0;
+        }
     }
 
-    /** Tekstury pełnej rozdzielczości; tworzone od nowa tylko przy zmianie rozmiaru okna. */
+    /** Tekstury efektów; tworzone od nowa tylko przy zmianie rozmiaru okna. */
     private static void ensureFull(int w, int h) {
         if (curTex != 0 && w == fw && h == fh) return;
         freeFull();
@@ -297,16 +395,21 @@ public final class PostFx {
             resTex[i] = newTexture(w, h, GL30.GL_RGBA16F);
             resFbo[i] = newFbo(resTex[i]);
         }
-        hw = Math.max(2, w / 2);
-        hh = Math.max(2, h / 2);
-        qw = Math.max(2, w / 4);
-        qh = Math.max(2, h / 4);
-        halfTex = newTexture(hw, hh, GL11.GL_RGBA8);
-        halfFbo = newFbo(halfTex);
-        for (int i = 0; i < 2; i++) {
-            bloomTex[i] = newTexture(qw, qh, GL30.GL_RGBA16F);
-            bloomFbo[i] = newFbo(bloomTex[i]);
+        int lw = w, lh = h;
+        for (int i = 0; i < MAX_LV; i++) {
+            lw = Math.max(1, lw / 2);
+            lh = Math.max(1, lh / 2);
+            lvW[i] = lw;
+            lvH[i] = lh;
+            dnTex[i] = newTexture(lw, lh, GL30.GL_RGBA16F);
+            dnFbo[i] = newFbo(dnTex[i]);
+            upTex[i] = newTexture(lw, lh, GL30.GL_RGBA16F);
+            upFbo[i] = newFbo(upTex[i]);
         }
+        rw4 = Math.max(1, w / 4);
+        rh4 = Math.max(1, h / 4);
+        raysTex = newTexture(rw4, rh4, GL30.GL_RGBA16F);
+        raysFbo = newFbo(raysTex);
         havePrev = false;
         rd = 0;
     }
@@ -322,7 +425,7 @@ public final class PostFx {
         }
     }
 
-    /** Rysuje pełnoekranowy trójkąt wybranym trybem shadera do aktualnego celu. */
+    /** Pełnoekranowy trójkąt wybranym trybem shadera do aktualnego celu. */
     private static void pass(int mode, int tex0, int tex1, int w, int h) {
         GL11.glViewport(0, 0, w, h);
         GL20.glUniform1i(uMode, mode);
@@ -331,6 +434,12 @@ public final class PostFx {
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex0);
         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+    }
+
+    private static void bindUnit(int unit, int tex) {
+        GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
     }
 
     private static void prepare() {
@@ -412,7 +521,10 @@ public final class PostFx {
 
     // ------------------------------------------------------------------ parametry jakości
 
-    private static final int[] BLOOM_ITERS = {2, 3, 4, 5};
+    /** Liczba poziomów bloomu (szerokość poświaty) dla Low..Ultra. */
+    static final int[] BLOOM_LEVELS = {4, 5, 6, 6};
+    /** Próbki promieni słońca dla Low..Ultra. */
+    static final int[] RAY_SAMPLES = {16, 28, 40, 64};
 
     private static int quality() { return MathHelper.clamp(HoloConfig.get().gfxQuality, 0, 3); }
 
@@ -425,7 +537,7 @@ public final class PostFx {
         Window win = MinecraftClient.getInstance().getWindow();
         if (win == null) return;
         int w = win.getFramebufferWidth(), h = win.getFramebufferHeight();
-        if (w < 2 || h < 2) return;
+        if (w < 8 || h < 8) return;
         save();
         try {
             init();
@@ -448,73 +560,130 @@ public final class PostFx {
         }
     }
 
-    /** Parametry pory dnia i mgły, liczone raz na klatkę. */
-    private static final class Env {
-        boolean haze, tod;
-        float hazeR, hazeG, hazeB, hazeA, start, end, m22, m32;
+    /** Parametry pory dnia, światła i mgły, liczone raz na klatkę. */
+    static final class Env {
+        boolean haze, tod, rays;
+        float hazeR, hazeG, hazeB, hazeA, start, end, m22, m32, p00, p11, camH;
+        float heightDensity, heightFalloff = 14f, scatter;
+        float sunX, sunY = 1f, sunZ, sunVis, sunR = 1f, sunG = 1f, sunB = 1f;
+        float sunU = 0.5f, sunV = 0.5f, raysK;
         float sat = 1f, contrast = 1f, bright = 0f, warm = 0f;
+        final float[] viewInv = new float[9];
     }
 
     private static final Env ENV = new Env();
+    private static float skyVis = 1f;          // wygładzone światło nieba przy kamerze (0 w jaskini)
 
     private static float smooth(float e0, float e1, float x) {
         float t = MathHelper.clamp((x - e0) / (e1 - e0), 0f, 1f);
         return t * t * (3f - 2f * t);
     }
 
+    private static float lerp(float a, float b, float t) { return a + (b - a) * t; }
+
     private static Env env(WorldRenderContext ctx, HoloConfig cfg) {
         Env e = ENV;
         e.haze = false;
         e.tod = false;
+        e.rays = false;
         e.sat = 1f; e.contrast = 1f; e.bright = 0f; e.warm = 0f;
         if (cfg.colorGrade && cfg.cgEntities) { e.sat = cfg.cgSat; e.contrast = cfg.cgContrast; e.bright = cfg.cgBright; e.warm = cfg.cgWarm; }
         MinecraftClient mc = MinecraftClient.getInstance();
         ClientWorld w = mc.world;
-        if (!cfg.atmosphere || w == null || mc.player == null) return e;
+        if (!cfg.atmosphere || w == null || mc.player == null || ctx.camera() == null) return e;
         if (mc.player.isSubmergedInWater() || mc.player.isInLava()) return e;
         if (mc.player.hasStatusEffect(StatusEffects.BLINDNESS) || mc.player.hasStatusEffect(StatusEffects.DARKNESS)) return e;
 
         float td = ctx.tickCounter().getTickDelta(false);
         boolean overworld = w.getRegistryKey() == World.OVERWORLD;
         float rain = w.getRainGradient(td);
-        float sunH = MathHelper.cos(w.getSkyAngle(td) * (float) Math.PI * 2f);   // 1 południe, 0 wschód/zachód, -1 północ
+        float ang = w.getSkyAngle(td) * (float) Math.PI * 2f;
+        float sunH = MathHelper.cos(ang);           // 1 południe, 0 wschód/zachód, -1 północ
         float day = smooth(-0.18f, 0.22f, sunH);
         float night = 1f - day;
         float golden = overworld ? (float) Math.exp(-((sunH - 0.03f) * (sunH - 0.03f)) / 0.02f) * (1f - rain) : 0f;
 
+        // światło nieba przy kamerze: w jaskiniach i budynkach atmosfera łagodnie znika
+        Vec3d cam = ctx.camera().getPos();
+        float sky = overworld ? w.getLightLevel(LightType.SKY, BlockPos.ofFloored(cam)) / 15f : 1f;
+        skyVis += (sky - skyVis) * MathHelper.clamp(frameDt * 2.5f, 0f, 1f);
+        float atm = smooth(0.2f, 0.85f, skyVis);
+
         // kolory pory dnia (tylko Overworld): złota godzina cieplej i żywiej, noc chłodniej i spokojniej
         if (cfg.todColors && overworld) {
-            float s = MathHelper.clamp(cfg.todStrength, 0f, 1f);
+            float s = MathHelper.clamp(cfg.todStrength, 0f, 1f) * lerp(0.4f, 1f, atm);
+            float clear = day * (1f - golden) * (1f - rain);
             e.warm += s * (golden * 0.95f - night * 0.6f);
-            e.sat *= 1f + s * (golden * 0.16f - night * 0.22f - rain * 0.12f);
-            e.contrast *= 1f + s * (golden * 0.05f + night * 0.03f);
+            e.sat *= 1f + s * (clear * 0.14f + golden * 0.16f - night * 0.22f - rain * 0.12f);
+            e.contrast *= 1f + s * (clear * 0.06f + golden * 0.05f + night * 0.03f);
             e.bright += s * (-night * 0.015f);
             e.tod = true;
         }
 
-        // mgła powietrzna: kolor mgły gry, ocieplony o złotej godzinie
+        // światło: słońce w dzień, księżyc w nocy (słabe i chłodne)
+        float sx = -MathHelper.sin(ang), sy = sunH;
+        boolean moon = sunH < -0.06f;
+        e.sunX = moon ? -sx : sx;
+        e.sunY = moon ? -sy : sy;
+        e.sunZ = 0f;
+        if (!moon) {
+            float low = 1f - smooth(0.0f, 0.45f, sunH);
+            e.sunR = 1f;
+            e.sunG = lerp(0.95f, 0.6f, low);
+            e.sunB = lerp(0.86f, 0.3f, low);
+            e.sunVis = smooth(-0.06f, 0.06f, sunH) * (1f - 0.85f * rain);
+        } else {
+            e.sunR = 0.45f; e.sunG = 0.55f; e.sunB = 0.85f;
+            e.sunVis = smooth(0.06f, 0.2f, -sunH) * 0.5f * (1f - rain);
+        }
+        if (!overworld) e.sunVis = 0f;
+
+        Matrix4f p = ctx.projectionMatrix();
+        Matrix4f view = ctx.positionMatrix();
+        if (p == null || view == null) return e;
+        e.m22 = p.m22();
+        e.m32 = p.m32();
+        e.p00 = p.m00();
+        e.p11 = p.m11();
+        new Matrix3f(view).transpose().get(e.viewInv);
+        e.camH = (float) cam.y - 63f;
+
+        // atmosfera: mgła w oddali, mgła w dolinach, rozpraszanie światła
         float k = MathHelper.clamp(cfg.hazeStrength, 0f, 1f);
-        if (k > 0.01f) {
-            Matrix4f p = ctx.projectionMatrix();
-            if (p != null) {
-                float r = SkyHelper.fogR, g = SkyHelper.fogG, b = SkyHelper.fogB;
-                float gt = golden * 0.35f * (cfg.todColors ? 1f : 0f);
-                e.hazeR = r + (1.0f - r) * gt;
-                e.hazeG = g + (0.70f - g) * gt;
-                e.hazeB = b + (0.48f - b) * gt;
-                int view = mc.options.getClampedViewDistance() * 16;
-                e.start = Math.max(12f, view * 0.12f);
-                e.end = Math.max(e.start + 16f, view * 0.92f);
-                e.hazeA = k * 0.72f * (overworld ? 1f : 0.5f) * (1f + 0.35f * rain);
-                e.m22 = p.m22();
-                e.m32 = p.m32();
-                e.haze = SkyHelper.fogSet;
+        float r = SkyHelper.fogR, g = SkyHelper.fogG, b = SkyHelper.fogB;
+        float gt = golden * 0.35f * (cfg.todColors ? 1f : 0f);
+        e.hazeR = r + (1.0f - r) * gt;
+        e.hazeG = g + (0.70f - g) * gt;
+        e.hazeB = b + (0.48f - b) * gt;
+        int viewDist = mc.options.getClampedViewDistance() * 16;
+        e.start = Math.max(12f, viewDist * 0.12f);
+        e.end = Math.max(e.start + 16f, viewDist * 0.92f);
+        e.hazeA = k * 0.6f * (overworld ? 1f : 0.5f) * (1f + 0.35f * rain) * atm;
+        float hf = overworld ? MathHelper.clamp(cfg.heightFog, 0f, 1f) : 0f;
+        e.heightDensity = hf * (0.0010f + 0.0080f * golden + 0.0025f * night + 0.0040f * rain) * atm;
+        e.scatter = overworld ? MathHelper.clamp(cfg.sunScatter, 0f, 1f) * atm : 0f;
+        e.haze = SkyHelper.fogSet && (e.hazeA > 0.001f || e.heightDensity > 0f);
+
+        // promienie słońca: tylko gdy słońce jest przed kamerą (lub tuż za krawędzią ekranu)
+        if (cfg.godRays && overworld && !moon && e.sunVis > 0.02f && cfg.godRaysIntensity > 0.01f) {
+            Vector3f vs = view.transformDirection(new Vector3f(e.sunX, e.sunY, e.sunZ));
+            if (vs.z < -0.05f) {
+                Vector4f cl = p.transform(new Vector4f(vs, 1f));
+                if (Math.abs(cl.w) > 1e-4f) {
+                    float nx = cl.x / cl.w, ny = cl.y / cl.w;
+                    float edge = 1f - smooth(0.9f, 1.6f, Math.max(Math.abs(nx), Math.abs(ny)));
+                    float facing = smooth(0.05f, 0.4f, -vs.z);
+                    e.sunU = nx * 0.5f + 0.5f;
+                    e.sunV = ny * 0.5f + 0.5f;
+                    e.raysK = MathHelper.clamp(cfg.godRaysIntensity, 0f, 1f) * e.sunVis * edge * facing * (1f + 0.6f * golden) * atm;
+                    e.rays = e.raysK > 0.005f;
+                }
             }
         }
         return e;
     }
 
-    /** Koniec renderu świata: Bloom, Atmosfera, Obraz, korekcja kolorów i Motion Blur. */
+    /** Koniec renderu świata: Bloom, Promienie, Atmosfera, Obraz, kolory i Motion Blur. */
     public static void onWorldEnd(WorldRenderContext ctx) {
         HoloConfig cfg = HoloConfig.get();
         long now = System.nanoTime();
@@ -527,16 +696,17 @@ public final class PostFx {
         Env e = env(ctx, cfg);
         boolean bloom = cfg.bloom && cfg.bloomIntensity > 0.01f;
         boolean haze = e.haze && !depthFailed;
+        boolean rays = e.rays && !depthFailed;
         boolean grade = e.tod || (cfg.colorGrade && cfg.cgEntities);
         float vig = cfg.imageFx ? MathHelper.clamp(cfg.vignette, 0f, 1f) * 0.6f : 0f;
         float sharp = cfg.imageFx ? MathHelper.clamp(cfg.sharpen, 0f, 1f) * 0.9f : 0f;
-        boolean composite = bloom || haze || grade || vig > 0.001f || sharp > 0.001f;
+        boolean composite = bloom || haze || rays || grade || vig > 0.001f || sharp > 0.001f;
         if (!mb && !composite) return;
 
         Window win = MinecraftClient.getInstance().getWindow();
         if (win == null) return;
         int w = win.getFramebufferWidth(), h = win.getFramebufferHeight();
-        if (w < 8 || h < 8) return;
+        if (w < 16 || h < 16) return;
 
         save();
         try {
@@ -555,65 +725,60 @@ public final class PostFx {
             int src = curTex;
 
             if (composite) {
-                // 2) bloom: 1/2 -> jasne miejsca na 1/4 -> rozmycie (liczba przejść zależy od jakości)
-                if (bloom) {
-                    GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, target);
-                    GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, halfFbo);
-                    GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, hw, hh, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
-                    GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, bloomFbo[0]);
-                    GL20.glUniform1f(uMix, MathHelper.clamp(cfg.bloomThreshold, 0.4f, 0.98f));
-                    GL20.glUniform2f(uStep, 1f / hw, 1f / hh);
-                    pass(4, halfTex, halfTex, qw, qh);
-                    int iters = BLOOM_ITERS[quality()];
-                    for (int i = 0; i < iters; i++) {
-                        float st = 1f + i * 0.75f;
-                        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, bloomFbo[1]);
-                        GL20.glUniform2f(uStep, st / qw, 0f);
-                        pass(1, bloomTex[0], bloomTex[0], qw, qh);
-                        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, bloomFbo[0]);
-                        GL20.glUniform2f(uStep, 0f, st / qh);
-                        pass(1, bloomTex[1], bloomTex[1], qw, qh);
-                    }
-                }
-
-                // 3) złożenie: wyostrzenie, mgła z głębi, kolory, bloom, winieta -> compTex
-                int flags = 0;
                 int depthTex = 0;
-                if (haze) {
+                if (!depthFailed && (haze || rays || bloom)) {
                     try {
                         Framebuffer fb = MinecraftClient.getInstance().getFramebuffer();
                         depthTex = fb == null ? 0 : fb.getDepthAttachment();
                         if (depthTex > 0) {
                             // głębia czytana jako zwykła tekstura (bez porównywania jak przy cieniach)
+                            bindUnit(2, depthTex);
                             GL13.glActiveTexture(GL13.GL_TEXTURE2);
-                            GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTex);
                             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, GL11.GL_NONE);
-                            flags |= 1;
+                            GL13.glActiveTexture(GL13.GL_TEXTURE0);
                         }
                     } catch (Throwable t) {
                         depthFailed = true;
                         depthTex = 0;
-                        System.err.println("[KosaVisuals] Atmosfera: brak dostępu do głębi, mgła wyłączona: " + t);
+                        System.err.println("[KosaVisuals] Atmosfera: brak dostępu do głębi, mgła i promienie wyłączone: " + t);
                     }
+                    if (depthTex <= 0) { haze = false; rays = false; }
                 }
-                if (bloom) flags |= 2;
-                if (grade) flags |= 4;
+                GL20.glUniform1i(uFlags, depthTex > 0 ? 16 : 0);
+
+                int levels = 0;
+                if (bloom) levels = bloomChain(cfg, w, h);
+                if (rays) {
+                    GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, raysFbo);
+                    GL20.glUniform2f(uSunUv, e.sunU, e.sunV);
+                    GL20.glUniform1f(uMix, (float) w / h);
+                    GL20.glUniform1i(uIters, RAY_SAMPLES[quality()]);
+                    pass(8, curTex, curTex, rw4, rh4);
+                }
+
+                // złożenie -> compTex
+                int flags = (haze ? 1 : 0) | (bloom ? 2 : 0) | (grade ? 4 : 0) | (rays ? 8 : 0) | (depthTex > 0 ? 16 : 0);
                 GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, compFbo);
                 GL20.glUniform1i(uFlags, flags);
                 GL20.glUniform2f(uStep, 1f / w, 1f / h);
                 GL20.glUniform4f(uGrade, e.sat, e.contrast, e.bright, e.warm);
                 GL20.glUniform4f(uProj, e.m22, e.m32, e.start, e.end);
+                GL20.glUniform4f(uCam, e.p00, e.p11, e.camH, 0f);
                 GL20.glUniform4f(uHaze, e.hazeR, e.hazeG, e.hazeB, e.hazeA);
-                GL20.glUniform4f(uFx, MathHelper.clamp(cfg.bloomIntensity, 0f, 1f) * 1.6f, vig, sharp, 0f);
-                GL13.glActiveTexture(GL13.GL_TEXTURE2);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTex);
-                pass(5, curTex, bloom ? bloomTex[0] : curTex, w, h);
-                GL13.glActiveTexture(GL13.GL_TEXTURE2);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+                GL20.glUniform4f(uHeight, e.heightDensity, e.heightFalloff, e.scatter, 0f);
+                GL20.glUniform4f(uSun, e.sunX, e.sunY, e.sunZ, e.sunVis);
+                GL20.glUniform4f(uSunCol, e.sunR, e.sunG, e.sunB, 0f);
+                GL20.glUniformMatrix3fv(uViewInv, false, e.viewInv);
+                float bk = MathHelper.clamp(cfg.bloomIntensity, 0f, 1f) * BLOOM_GAIN;
+                GL20.glUniform4f(uFx, bk, vig, sharp, e.raysK);
+                bindUnit(3, rays ? raysTex : 0);
+                pass(5, curTex, bloom ? upTex[1] : curTex, w, h);
+                bindUnit(2, 0);
+                bindUnit(3, 0);
                 src = compTex;
             }
 
-            // 4) motion blur: wynik = mix(klatka, poprzedni wynik, k), niezależnie od FPS
+            // motion blur: wynik = mix(klatka, poprzedni wynik, k), niezależnie od FPS
             if (mb) {
                 float amt = MathHelper.clamp(cfg.motionBlurAmount, 0f, 2f) / 2f;
                 float keep = 0.78f * (float) Math.pow(amt, 0.9);
@@ -627,7 +792,7 @@ public final class PostFx {
                 src = resTex[rd];
             }
 
-            // 5) z powrotem do gry
+            // z powrotem do gry
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target);
             pass(2, src, src, w, h);
             timerEnd();
@@ -639,7 +804,35 @@ public final class PostFx {
         }
     }
 
-    private static float frameDt = 0.016f;
+    /** Waga szerszych poziomów bloomu przy powiększaniu. */
+    static final float BLOOM_SPREAD = 1.35f;
+    /** Moc bloomu przy suwaku 100%. */
+    static final float BLOOM_GAIN = 0.8f;
+
+    /** Bloom: jasne miejsca na 1/2, zmniejszenia do 1/2^n, powiększenia z sumowaniem. Wynik w upTex[1] (1/4). */
+    private static int bloomChain(HoloConfig cfg, int w, int h) {
+        int levels = Math.min(BLOOM_LEVELS[quality()], MAX_LV);
+        while (levels > 3 && (lvW[levels - 1] < 4 || lvH[levels - 1] < 4)) levels--;
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, dnFbo[0]);
+        GL20.glUniform1f(uMix, MathHelper.clamp(cfg.bloomThreshold, 0.4f, 0.98f));
+        GL20.glUniform2f(uStep, 1f / w, 1f / h);
+        pass(4, curTex, curTex, lvW[0], lvH[0]);
+        for (int i = 1; i < levels; i++) {
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, dnFbo[i]);
+            GL20.glUniform2f(uStep, 1f / lvW[i - 1], 1f / lvH[i - 1]);
+            pass(6, dnTex[i - 1], dnTex[i - 1], lvW[i], lvH[i]);
+        }
+        // powiększenia od najniższego poziomu; szersze poziomy ważone mocniej = miękka, szeroka poświata
+        int lowest = dnTex[levels - 1];
+        GL20.glUniform1f(uMix, BLOOM_SPREAD);
+        for (int i = levels - 2; i >= 1; i--) {
+            int from = i == levels - 2 ? lowest : upTex[i + 1];
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, upFbo[i]);
+            GL20.glUniform2f(uStep, 1f / lvW[i + 1], 1f / lvH[i + 1]);
+            pass(7, dnTex[i], from, lvW[i], lvH[i]);
+        }
+        return levels;
+    }
 
     // ------------------------------------------------------------------ Rozmycie klienta (tło menu)
 
@@ -664,7 +857,6 @@ public final class PostFx {
             prepare();
             int target = sDraw;
 
-            // zmniejszenie klatki (filtrowane) do 1/4
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, target);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, blurFbo[0]);
             GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, aw, ah, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
@@ -681,7 +873,6 @@ public final class PostFx {
                 pass(1, blurTex[1], blurTex[1], aw, ah);
             }
 
-            // powiększenie z powrotem na ekran
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target);
             pass(2, blurTex[0], blurTex[0], w, h);
         } catch (Throwable t) {

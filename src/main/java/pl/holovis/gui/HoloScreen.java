@@ -105,7 +105,7 @@ public class HoloScreen extends Screen {
         colorRow(hb, "Kolor", c.hitboxColor, PRESETS, null, true);
 
         List<String> espStyles = List.of("Pierścień", "Okrąg pod nogami", "Duszki");
-        Module esp = new Module("Target ESP", () -> c.targetEsp, v -> c.targetEsp = v);
+        Module esp = new Module("Target Effect", () -> c.targetEsp, v -> c.targetEsp = v);
         esp.s.add(new DropdownSet("Styl", () -> espStyles, () -> c.espStyle, i -> c.espStyle = i));
         colorRow(esp, "Kolor", c.espColor, PRESETS, null, false);
         esp.s.add(new SliderSet("Grubość smug", () -> (c.espTrail - 0.3f) / 2.7f, v -> c.espTrail = 0.3f + v * 2.7f, null,
@@ -307,10 +307,17 @@ public class HoloScreen extends Screen {
 
         Module at = new Module("Atmosfera", () -> c.atmosphere, v -> c.atmosphere = v);
         at.s.add(new SliderSet("Mgła w oddali", () -> c.hazeStrength, v -> c.hazeStrength = v, null, v -> Math.round(v * 100f) + "%"));
+        at.s.add(new SliderSet("Mgła w dolinach", () -> c.heightFog, v -> c.heightFog = v, null, v -> Math.round(v * 100f) + "%"));
+        at.s.add(new SliderSet("Słońce w mgle", () -> c.sunScatter, v -> c.sunScatter = v, null, v -> Math.round(v * 100f) + "%"));
         at.s.add(new ToggleSet("Kolory pory dnia", () -> c.todColors, v -> c.todColors = v));
         at.s.add(new SliderSet("Siła kolorów", () -> c.todStrength, v -> c.todStrength = v, null, v -> Math.round(v * 100f) + "%"));
-        at.s.add(new InfoSet("Daleki teren zlewa się", "z niebem; złota godzina", "o świcie i zachodzie,", "chłodniejsza noc."));
+        at.s.add(new InfoSet("Daleki teren zlewa się", "z niebem, o świcie mgła", "w dolinach, złota godzina,", "chłodna noc. Znika w", "jaskiniach i pod wodą."));
         gfx.mods.add(at);
+
+        Module gr = new Module("Promienie słońca", () -> c.godRays, v -> c.godRays = v);
+        gr.s.add(new SliderSet("Moc", () -> c.godRaysIntensity, v -> c.godRaysIntensity = v, null, v -> Math.round(v * 100f) + "%"));
+        gr.s.add(new InfoSet("Smugi światła przez", "chmury i zza gór, gdy", "patrzysz w stronę słońca.", "Wymaga Atmosfery."));
+        gfx.mods.add(gr);
 
         Module im = new Module("Obraz", () -> c.imageFx, v -> c.imageFx = v);
         im.s.add(new SliderSet("Winieta", () -> c.vignette, v -> c.vignette = v, null, v -> Math.round(v * 100f) + "%"));
@@ -427,6 +434,9 @@ public class HoloScreen extends Screen {
     private static void applyQuality(HoloConfig c, int i) {
         c.gfxQuality = MathHelper.clamp(i, 0, 3);
         c.atmosphere = true;
+        c.heightFog = i == 0 ? 0f : 0.5f;
+        c.sunScatter = i == 0 ? 0.4f : 0.6f;
+        c.godRays = i >= 1;
         c.bloom = i >= 1;
         c.imageFx = i >= 1;
         c.vignette = i >= 1 ? 0.28f : 0f;
