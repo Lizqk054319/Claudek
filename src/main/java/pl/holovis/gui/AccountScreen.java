@@ -54,7 +54,7 @@ public class AccountScreen extends Screen {
     private int ox() { return (vw - W) / 2; }
     private int oy() { return (vh - H) / 2; }
     private boolean in(double mx, double my, int x, int y, int w, int h) { return mx >= x && mx < x + w && my >= y && my < y + h; }
-    private void t(DrawContext c, String s, int x, int y, int rgb) { pl.holovis.gui.Ui.text(c, s, x, y, 0xFF000000 | rgb, false); }
+    private void t(DrawContext c, String s, int x, int y, int rgb) { Ui.text(c, s, x, y, 0xFF000000 | rgb, false); }
 
     private List<Feature> features() {
         HoloConfig c = HoloConfig.get();
@@ -103,12 +103,12 @@ public class AccountScreen extends Screen {
         c.drawBorder(x, y, w, h, Gfx.argb(accent, foc ? 0.85f : 0.25f));
         boolean empty = val.isEmpty() && !foc;
         String s = empty ? hint : val + (foc && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
-        t(c, pl.holovis.gui.Ui.trim(s, w - 12, false), x + 6, y + (h - 8) / 2, empty ? 0x6E6A85 : 0xFFFFFF);
+        t(c, Ui.trim(s, w - 12, false), x + 6, y + (h - 8) / 2, empty ? 0x6E6A85 : 0xFFFFFF);
     }
 
     private void btn(DrawContext c, int x, int y, int w, int h, String s, int col, boolean hov, boolean on) {
         Gfx.rrect(c, x, y, w, h, 5, Gfx.argb(col, on ? 0.9f : (hov ? 0.55f : 0.28f)));
-        t(c, s, x + (w - pl.holovis.gui.Ui.width(s)) / 2, y + (h - 8) / 2, 0xFFFFFF);
+        t(c, s, x + (w - Ui.width(s)) / 2, y + (h - 8) / 2, 0xFFFFFF);
     }
 
     @Override
@@ -152,7 +152,7 @@ public class AccountScreen extends Screen {
             t(c, Accounts.name(), 0, 0, owner ? GOLD : 0xFFFFFF);
             c.getMatrices().pop();
             String badge = owner ? "WŁAŚCICIEL" : "Użytkownik";
-            int bw = pl.holovis.gui.Ui.width(badge) + 10;
+            int bw = Ui.width(badge) + 10;
             Gfx.rrect(c, hx + 44, hy + 19, bw, 12, 4, Gfx.argb(owner ? GOLD : accent, owner ? 0.85f : 0.35f));
             t(c, badge, hx + 49, hy + 21, owner ? 0x1A1405 : 0xFFFFFF);
             btn(c, x + W - 96, hy + 4, 78, 18, "Usuń konto", 0x7A2E3A, in(mx, my, x + W - 96, hy + 4, 78, 18), false);
@@ -182,8 +182,8 @@ public class AccountScreen extends Screen {
                         var u = us.get(i + scroll);
                         int ry = ly + 3 + i * ROWH;
                         boolean ow = u.role().equals("owner") || u.role().equals("vowner");
-                        t(c, pl.holovis.gui.Ui.trim(u.display(), 100, false), x + 22, ry + 5, ow ? GOLD : 0xFFFFFF);
-                        t(c, pl.holovis.gui.Ui.trim("@" + u.mc(), 70, false), x + 128, ry + 5, GRAY);
+                        t(c, Ui.trim(u.display(), 100, false), x + 22, ry + 5, ow ? GOLD : 0xFFFFFF);
+                        t(c, Ui.trim("@" + u.mc(), 70, false), x + 128, ry + 5, GRAY);
                         boolean fr = Accounts.isFriend(u.id());
                         btn(c, x + W - 114, ry + 1, 18, 14, fr ? "\u2713" : "+", fr ? GOOD : 0x2A2A38, in(mx, my, x + W - 114, ry + 1, 18, 14), fr);
                         btn(c, x + W - 92, ry + 1, 70, 14, "Wiadomość", accent, in(mx, my, x + W - 92, ry + 1, 70, 14), false);
@@ -201,9 +201,9 @@ public class AccountScreen extends Screen {
                     int ry = fy + i * ROWH;
                     boolean on = pl.holovis.net.KosaNet.online(u);
                     Gfx.circle(c, x + 25, ry + 8, 3, on ? 0xFF5CE08A : 0xFF5E6678);
-                    t(c, pl.holovis.gui.Ui.trim(u.display(), 90, false), x + 33, ry + 5, 0xFFFFFF);
+                    t(c, Ui.trim(u.display(), 90, false), x + 33, ry + 5, 0xFFFFFF);
                     String where = on ? (u.server().isEmpty() ? "w menu" : u.server()) : "offline";
-                    t(c, pl.holovis.gui.Ui.trim(where, 80, false), x + 128, ry + 5, on ? GOOD : GRAY);
+                    t(c, Ui.trim(where, 80, false), x + 128, ry + 5, on ? GOOD : GRAY);
                     btn(c, x + W - 114, ry + 1, 18, 14, "x", 0x7A2E3A, in(mx, my, x + W - 114, ry + 1, 18, 14), false);
                     btn(c, x + W - 92, ry + 1, 70, 14, "Wiadomość", accent, in(mx, my, x + W - 92, ry + 1, 70, 14), false);
                 }
@@ -215,7 +215,7 @@ public class AccountScreen extends Screen {
                     String n = pl.get(i + scroll);
                     int ry = ly + 3 + i * ROWH;
                     String r = Accounts.rank(n);
-                    t(c, pl.holovis.gui.Ui.trim(n, 100, false), x + 22, ry + 5, r.isEmpty() ? 0xECEAF5 : Accounts.rankColor(r));
+                    t(c, Ui.trim(n, 100, false), x + 22, ry + 5, r.isEmpty() ? 0xECEAF5 : Accounts.rankColor(r));
                     int bx = x + W - 22 - 4 * 44;
                     for (int k = 0; k < 4; k++) {
                         String lab = k == 0 ? "-" : (k == 3 ? "V-WŁ" : Accounts.RANKS[k]);
@@ -233,8 +233,8 @@ public class AccountScreen extends Screen {
                     int ry = ly + 3 + i * ROWH;
                     boolean on = pl.holovis.net.KosaNet.online(u);
                     Gfx.circle(c, x + 25, ry + 8, 3, on ? 0xFF5CE08A : 0xFF5E6678);
-                    t(c, pl.holovis.gui.Ui.trim(u.display(), 90, false), x + 33, ry + 5, 0xFFFFFF);
-                    t(c, pl.holovis.gui.Ui.trim("@" + u.mc(), 60, false), x + 128, ry + 5, GRAY);
+                    t(c, Ui.trim(u.display(), 90, false), x + 33, ry + 5, 0xFFFFFF);
+                    t(c, Ui.trim("@" + u.mc(), 60, false), x + 128, ry + 5, GRAY);
                     btn(c, x + W - 132, ry + 1, 52, 14, "Kopiuj", accent, in(mx, my, x + W - 132, ry + 1, 52, 14), false);
                     btn(c, x + W - 76, ry + 1, 54, 14, "Zapisz", GOLD, in(mx, my, x + W - 76, ry + 1, 54, 14), false);
                 }
@@ -248,7 +248,7 @@ public class AccountScreen extends Screen {
                     t(c, f.label(), x + 22, ry + 5, 0xECEAF5);
                     String st = on ? "WŁ." : "WYŁ.";
                     Gfx.rrect(c, x + W - 66, ry + 2, 44, 13, 4, Gfx.argb(on ? GOOD : 0x2A2A38, on ? 0.8f : 0.6f));
-                    t(c, st, x + W - 44 - pl.holovis.gui.Ui.width(st) / 2, ry + 5, 0xFFFFFF);
+                    t(c, st, x + W - 44 - Ui.width(st) / 2, ry + 5, 0xFFFFFF);
                 }
             } else {
                 List<pl.holovis.net.KosaNet.ChatMeta> cs = pl.holovis.net.KosaNet.allChats();
@@ -258,15 +258,15 @@ public class AccountScreen extends Screen {
                 for (int i = 0; i < Math.min(visible, cs.size() - scroll); i++) {
                     var m = cs.get(i + scroll);
                     int ry = ly + 3 + i * ROWH;
-                    t(c, pl.holovis.gui.Ui.trim(m.a() + "  \u2194  " + m.b(), W - 120, false), x + 22, ry + 5, 0xECEAF5);
+                    t(c, Ui.trim(m.a() + "  \u2194  " + m.b(), W - 120, false), x + 22, ry + 5, 0xECEAF5);
                     btn(c, x + W - 84, ry + 1, 62, 14, "Otwórz", GOLD, in(mx, my, x + W - 84, ry + 1, 62, 14), false);
                 }
             }
             String st = pl.holovis.net.KosaNet.status();
-            if (!st.isEmpty()) t(c, pl.holovis.gui.Ui.trim(st, W - 36, false), x + 18, y + H - 24, BAD);
+            if (!st.isEmpty()) t(c, Ui.trim(st, W - 36, false), x + 18, y + H - 24, BAD);
             else t(c, "Połączono z kontami KosaVisuals.", x + 18, y + H - 24, 0x4C9E6A);
         }
-        if (!status.isEmpty()) t(c, pl.holovis.gui.Ui.trim(status, W - 36, false), x + 18, y + H - 12, statusCol);
+        if (!status.isEmpty()) t(c, Ui.trim(status, W - 36, false), x + 18, y + H - 12, statusCol);
         c.getMatrices().pop();
     }
 

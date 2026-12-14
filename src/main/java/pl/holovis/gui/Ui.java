@@ -272,6 +272,15 @@ public final class Ui {
         return lo <= 0 ? dots : s.substring(0, lo).stripTrailing() + dots;
     }
 
+    /** Obcina tekst od początku (zostaje koniec, np. wpisywany tekst w polu). */
+    public static String trimEnd(String s, int maxW) {
+        if (s == null) return "";
+        TextRenderer r = tr();
+        int i = 0;
+        while (i < s.length() && r.getWidth(t(s.substring(i), false)) > maxW) i++;
+        return s.substring(i);
+    }
+
     /** Zawija akapit do szerokości (czcionką UI). */
     public static java.util.List<OrderedText> wrap(String s, int maxW) {
         return tr().wrapLines(Text.literal(s).setStyle(FONT), Math.max(20, maxW));

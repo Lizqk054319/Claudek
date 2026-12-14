@@ -1,5 +1,7 @@
 package pl.holovis;
 
+import pl.holovis.gui.Ui;
+
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
@@ -31,22 +33,22 @@ public final class Gfx {
 
     /** Zaokrąglony prostokąt (ARGB), wygładzony w pikselach ekranu. */
     public static void rrect(DrawContext c, int x, int y, int w, int h, int r, int color) {
-        pl.holovis.gui.Ui.rrect(c, x, y, w, h, r, color);
+        Ui.rrect(c, x, y, w, h, r, color);
     }
 
     /** Zaokrąglony prostokąt z gradientem poziomym c1 -> c2 (ARGB). */
     public static void rboxH(DrawContext c, int x, int y, int w, int h, int r, int c1, int c2) {
-        pl.holovis.gui.Ui.rrectH(c, x, y, w, h, r, c1, c2);
+        Ui.rrectH(c, x, y, w, h, r, c1, c2);
     }
 
     /** Zaokrąglony prostokąt z gradientem pionowym c1 -> c2 (ARGB). */
     public static void rboxV(DrawContext c, int x, int y, int w, int h, int r, int c1, int c2) {
-        pl.holovis.gui.Ui.rrectV(c, x, y, w, h, r, c1, c2);
+        Ui.rrectV(c, x, y, w, h, r, c1, c2);
     }
 
     /** Koło o środku (cx, cy) i promieniu r. */
     public static void circle(DrawContext c, int cx, int cy, int r, int color) {
-        pl.holovis.gui.Ui.circle(c, cx + 0.5f, cy + 0.5f, r + 0.5f, color);
+        Ui.circle(c, cx + 0.5f, cy + 0.5f, r + 0.5f, color);
     }
 
     /**

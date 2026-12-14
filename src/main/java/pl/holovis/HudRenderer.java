@@ -1,5 +1,7 @@
 package pl.holovis;
 
+import pl.holovis.gui.Ui;
+
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -142,7 +144,7 @@ public final class HudRenderer {
 
     private static int totalWidth(TextRenderer tr, List<Seg> p) {
         int w = 6;
-        for (int i = 0; i < p.size(); i++) w += pl.holovis.gui.Ui.width(p.get(i).text()) + (i > 0 ? GAP : 0);
+        for (int i = 0; i < p.size(); i++) w += Ui.width(p.get(i).text()) + (i > 0 ? GAP : 0);
         return w;
     }
 
@@ -156,8 +158,8 @@ public final class HudRenderer {
     }
 
     private static int spotifyWidth(TextRenderer tr) {
-        String t = pl.holovis.gui.Ui.trim(spotifyText(), SP_MAX_TEXT, false);
-        return 6 + 14 + 6 + pl.holovis.gui.Ui.width(t) + 8 + 14 + 7;
+        String t = Ui.trim(spotifyText(), SP_MAX_TEXT, false);
+        return 6 + 14 + 6 + Ui.width(t) + 8 + 14 + 7;
     }
 
     private static void drawSpotify(DrawContext ctx, int x, int y) {
@@ -166,7 +168,7 @@ public final class HudRenderer {
         TextRenderer tr = mc.textRenderer;
         int c1 = cfg.spColor.rgb();
         int c2 = cfg.spGradient ? cfg.spColor2.rgb() : c1;
-        String t = pl.holovis.gui.Ui.trim(spotifyText(), SP_MAX_TEXT, false);
+        String t = Ui.trim(spotifyText(), SP_MAX_TEXT, false);
         int w = spotifyWidth(tr);
 
         Gfx.rrect(ctx, x - 1, y - 1, w + 2, SP_H + 2, 9, Gfx.argb(0xFFFFFF, 0.10f));
@@ -182,7 +184,7 @@ public final class HudRenderer {
         Gfx.circle(ctx, ix + 4, iy + 10, 2, nc);
         Gfx.circle(ctx, ix + 9, iy + 9, 2, nc);
 
-        pl.holovis.gui.Ui.text(ctx, t, x + 6 + 14 + 6, y + 6, 0xFFE8EEF8, false);
+        Ui.text(ctx, t, x + 6 + 14 + 6, y + 6, 0xFFE8EEF8, false);
 
         // equalizer po prawej (rusza się, gdy gra muzyka)
         int bx = x + w - 7 - 14;
@@ -257,12 +259,12 @@ public final class HudRenderer {
             Seg s = p.get(i);
             if (i > 0) cx += GAP;
             if (s.accent()) {
-                pl.holovis.gui.Ui.gradientText(ctx, s.text(), cx, y + 2, c1, c2, 255, true);
+                Ui.gradientText(ctx, s.text(), cx, y + 2, c1, c2, 255, true);
             } else {
                 int col = s.text().equals("|") ? 0xFF8B94A8 : 0xFFF2F5FA;
-                pl.holovis.gui.Ui.text(ctx, s.text(), cx, y + 2, col, true);
+                Ui.text(ctx, s.text(), cx, y + 2, col, true);
             }
-            cx += pl.holovis.gui.Ui.width(s.text());
+            cx += Ui.width(s.text());
         }
     }
 

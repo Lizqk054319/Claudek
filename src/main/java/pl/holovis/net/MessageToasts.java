@@ -1,5 +1,7 @@
 package pl.holovis.net;
 
+import pl.holovis.gui.Ui;
+
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -62,14 +64,14 @@ public final class MessageToasts {
         List<String> out = new ArrayList<>();
         String rest = s;
         while (!rest.isEmpty() && out.size() < maxLines) {
-            String part = pl.holovis.gui.Ui.trim(rest, w, false);
+            String part = Ui.trim(rest, w, false);
             if (part.isEmpty()) break;
             if (part.length() < rest.length()) {
                 int sp = part.lastIndexOf(' ');
                 if (sp > 4) part = part.substring(0, sp);
             }
             rest = rest.substring(part.length()).trim();
-            if (!rest.isEmpty() && out.size() == maxLines - 1) part = pl.holovis.gui.Ui.trim(part, w - 8, false) + "...";
+            if (!rest.isEmpty() && out.size() == maxLines - 1) part = Ui.trim(part, w - 8, false) + "...";
             out.add(part);
         }
         return out;
@@ -116,11 +118,11 @@ public final class MessageToasts {
             Gfx.rboxH(c, x, y, 70, h, 8, Gfx.argb(accent, 0.16f * a), Gfx.argb(accent, 0f));
             if (a > 0.5f) PlayerSkinDrawer.draw(c, skin(t.in.fromMc(), t.in.from()), x + 7, y + 7, 22);
             String who = t.in.fromName().isEmpty() ? t.in.fromMc() : t.in.fromName();
-            pl.holovis.gui.Ui.text(c, pl.holovis.gui.Ui.trim(who, W - 80, false), x + 36, y + 7, Gfx.argb(0xFFFFFF, a), false);
+            Ui.text(c, Ui.trim(who, W - 80, false), x + 36, y + 7, Gfx.argb(0xFFFFFF, a), false);
             String nick = "@" + t.in.fromMc();
-            pl.holovis.gui.Ui.text(c, nick, x + W - 8 - pl.holovis.gui.Ui.width(nick), y + 7, Gfx.argb(0x7C8598, a), false);
+            Ui.text(c, nick, x + W - 8 - Ui.width(nick), y + 7, Gfx.argb(0x7C8598, a), false);
             List<String> lines = wrap(tr, t.in.text(), W - 46, 2);
-            for (int i = 0; i < lines.size(); i++) pl.holovis.gui.Ui.text(c, lines.get(i), x + 36, y + 19 + i * 10, Gfx.argb(0xC8D0E0, a), false);
+            for (int i = 0; i < lines.size(); i++) Ui.text(c, lines.get(i), x + 36, y + 19 + i * 10, Gfx.argb(0xC8D0E0, a), false);
 
             if (interactive && e > 0.9f && !t.leaving) {
                 int by = y + H - 2, bw = (W - 16 - 8) / 3;
@@ -130,8 +132,8 @@ public final class MessageToasts {
                     int bx = x + 8 + i * (bw + 4);
                     boolean hov = mx >= bx && mx < bx + bw && my >= by && my < by + 16;
                     Gfx.rrect(c, bx, by, bw, 16, 5, Gfx.argb(cols[i], hov ? 0.95f : 0.6f));
-                    String l = pl.holovis.gui.Ui.trim(labels[i], bw - 4, false);
-                    pl.holovis.gui.Ui.text(c, l, bx + (bw - pl.holovis.gui.Ui.width(l)) / 2, by + 4, 0xFFFFFFFF, false);
+                    String l = Ui.trim(labels[i], bw - 4, false);
+                    Ui.text(c, l, bx + (bw - Ui.width(l)) / 2, by + 4, 0xFFFFFFFF, false);
                     if (click && hov) {
                         if (i == 0) { KosaNet.markRead(t.in); t.leaving = true; }
                         else if (i == 1) { KosaNet.ignore(t.in); t.leaving = true; }

@@ -1,5 +1,7 @@
 package pl.holovis;
 
+import pl.holovis.gui.Ui;
+
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -59,9 +61,9 @@ public final class PotionsHud {
     }
 
     private static int lineWidth(TextRenderer tr, Line ln) {
-        int w = 4 + 14 + 6 + pl.holovis.gui.Ui.width(ln.name());
-        if (!ln.lvl().isEmpty()) w += 4 + pl.holovis.gui.Ui.width(ln.lvl());
-        return w + 12 + pl.holovis.gui.Ui.width(ln.time()) + 7;
+        int w = 4 + 14 + 6 + Ui.width(ln.name());
+        if (!ln.lvl().isEmpty()) w += 4 + Ui.width(ln.lvl());
+        return w + 12 + Ui.width(ln.time()) + 7;
     }
 
     public static int[] size() {
@@ -103,15 +105,15 @@ public final class PotionsHud {
                 Gfx.circle(ctx, ix + 7, iy + 7, 2, 0x88FFFFFF);
             }
             int tx = ix + 14 + 6;
-            pl.holovis.gui.Ui.text(ctx, ln.name(), tx, ry + 5, tc, true);
-            tx += pl.holovis.gui.Ui.width(ln.name());
+            Ui.text(ctx, ln.name(), tx, ry + 5, tc, true);
+            tx += Ui.width(ln.name());
             if (!ln.lvl().isEmpty()) {
-                pl.holovis.gui.Ui.text(ctx, ln.lvl(), tx + 4, ry + 5, 0xFF000000 | Gfx.mix(col, 0xFFFFFF, 0.35f), true);
+                Ui.text(ctx, ln.lvl(), tx + 4, ry + 5, 0xFF000000 | Gfx.mix(col, 0xFFFFFF, 0.35f), true);
             }
             String t = ln.time();
             boolean blink = ln.low() && (System.currentTimeMillis() / 350) % 2 == 0;
             int tcol = ln.low() ? (blink ? 0xFFFF5A5A : 0xFFFFB0B0) : 0xFFAAB4C8;
-            pl.holovis.gui.Ui.text(ctx, t, x + w - pl.holovis.gui.Ui.width(t) - 6, ry + 5, tcol, true);
+            Ui.text(ctx, t, x + w - Ui.width(t) - 6, ry + 5, tcol, true);
         }
     }
 }
