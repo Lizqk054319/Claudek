@@ -432,7 +432,7 @@ public class HoloScreen extends Screen {
         c.atmosphere = true;
         c.heightFog = i == 0 ? 0f : 0.5f;
         c.sunScatter = i == 0 ? 0.4f : 0.6f;
-        c.godRays = i >= 1;
+        c.godRays = i >= 2;
         c.bloom = i >= 1;
         c.imageFx = i >= 1;
         c.vignette = i >= 1 ? 0.28f : 0f;
@@ -792,8 +792,8 @@ public class HoloScreen extends Screen {
         // logo
         int lx0 = wx + 16, ly0 = wy + 15;
         int ta = (int) (MathHelper.clamp(fade, 0f, 1f) * 255);
-        Ui.textScaled(c, "Kosa", lx0, ly0, 1.45f, (ta << 24) | (cfg.guiGradientText && grad ? accentLight() : txtC), true);
-        Ui.textScaled(c, "VISUALS", lx0 + Ui.widthBold("Kosa") * 1.45f + 5, ly0 + 4.5f, 0.8f, argb(accentLight(), 0.95f), true);
+        Ui.big(c, "Kosa", lx0, ly0, (ta << 24) | (cfg.guiGradientText && grad ? accentLight() : txtC));
+        Ui.bold(c, "VISUALS", lx0 + Ui.widthBig("Kosa") + 5, ly0 + 4, argb(accentLight(), 0.95f));
 
         // kategorie
         int iy = wy + 42, ih = catH();
@@ -852,10 +852,10 @@ public class HoloScreen extends Screen {
     private void drawHeader(DrawContext c, int mx, int my, long now) {
         int hx = lx, hy = wy + 14;
         String title = filter.isEmpty() ? panels.get(cat).title : "Wyniki wyszukiwania";
-        Ui.textScaled(c, title, hx, hy - 1, 1.5f, argb(txtC, 1f), true);
+        Ui.big(c, title, hx, hy, argb(txtC, 1f));
         int n = visibleModules().size();
         String sub = n + (n == 1 ? " moduł" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? " moduły" : " modułów"));
-        txt(c, sub, hx + Math.round(Ui.widthBold(title) * 1.5f) + 8, hy + 4, C_MUTED, 1f);
+        txt(c, sub, hx + Ui.widthBig(title) + 8, hy + 4, C_MUTED, 1f);
 
         // wyszukiwarka
         int sw = Math.min(150, lw / 2 - 10), sx = lx + lw - sw, sy = wy + 12;

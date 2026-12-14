@@ -61,6 +61,10 @@ public class Screenshots implements FabricClientGameTest {
             ctx.setScreen(() -> new pl.holovis.gui.HudEditScreen(null));
             ctx.waitTicks(20);
             ctx.takeScreenshot("08_hud_edytor");
+            ctx.runOnClient(mc -> { mc.options.getGuiScale().setValue(2); mc.onResolutionChanged(); });
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("09_hud_edytor_skala2");
+            ctx.runOnClient(mc -> { mc.options.getGuiScale().setValue(0); mc.onResolutionChanged(); });
             ctx.setScreen(() -> null);
 
             // ---- świat: bez efektów / z efektami ----

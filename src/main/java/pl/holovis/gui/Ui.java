@@ -20,8 +20,17 @@ import net.minecraft.util.Identifier;
 public final class Ui {
     private Ui() {}
 
-    public static final Style FONT = Style.EMPTY.withFont(Identifier.of("holovis", "ui"));
-    public static final Style FONT_BOLD = Style.EMPTY.withFont(Identifier.of("holovis", "ui_bold"));
+    // Czcionka rasteryzowana dokładnie w skali GUI (oversample = skala): litery trafiają 1:1 w piksele ekranu.
+    private static final Style[] FONT = new Style[9], FONT_BOLD = new Style[9], FONT_BIG = new Style[9];
+    static {
+        for (int k = 1; k <= 8; k++) {
+            FONT[k] = Style.EMPTY.withFont(Identifier.of("holovis", "ui_" + k));
+            FONT_BOLD[k] = Style.EMPTY.withFont(Identifier.of("holovis", "ui_bold_" + k));
+            FONT_BIG[k] = Style.EMPTY.withFont(Identifier.of("holovis", "ui_big_" + k));
+        }
+    }
+
+    private static int fk() { return Math.max(1, Math.min(8, Math.round(scale()))); }
 
     private static float scale() {
         return (float) MinecraftClient.getInstance().getWindow().getScaleFactor();
@@ -43,6 +52,57 @@ public final class Ui {
     //  Kształty
     // =====================================================================
 
+    // Wygładzone koła i pierścienie jako tekstury (liczone raz dla danego promienia w pikselach ekranu).
+    // Zaokrąglony prostokąt = 4 ćwiartki koła + 3 prostokąty, czyli kilka operacji zamiast setek pikseli.
+    private static final java.util.Map<Integer, Identifier> DISCS = new java.util.HashMap<>();
+    private static final java.util.Map<Integer, Identifier> RINGS = new java.util.HashMap<>();
+
+    private static float coverage(float R, float px, float py) {
+        // 4x4 próbki na piksel: dokładne wygładzenie krawędzi
+        int in = 0;
+        for (int sy = 0; sy < 4; sy++) for (int sx = 0; sx < 4; sx++) {
+            float dx = px + (sx + 0.5f) / 4f - R, dy = py + (sy + 0.5f) / 4f - R;
+            if (dx * dx + dy * dy <= R * R) in++;
+        }
+        return in / 16f;
+    }
+
+    private static Identifier makeTex(String name, int n, java.util.function.IntBinaryOperator alphaAt) {
+        net.minecraft.client.texture.NativeImage img = new net.minecraft.client.texture.NativeImage(n, n, false);
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) img.setColorArgb(x, y, (alphaAt.applyAsInt(x, y) << 24) | 0xFFFFFF);
+        Identifier id = Identifier.of("holovis", "dyn/" + name);
+        MinecraftClient.getInstance().getTextureManager().registerTexture(id, new net.minecraft.client.texture.NativeImageBackedTexture(img));
+        return id;
+    }
+
+    private static Identifier disc(int R) {
+        return DISCS.computeIfAbsent(R, k -> makeTex("disc_" + k, 2 * k,
+                (x, y) -> Math.round(coverage(k, x, y) * 255f)));
+    }
+
+    private static Identifier ring(int R) {
+        return RINGS.computeIfAbsent(R, k -> makeTex("ring_" + k, 2 * k, (x, y) -> {
+            float outer = coverage(k, x, y);
+            float inner = k > 1 ? coverage(k - 1, x - 1, y - 1) : 0f;
+            return Math.round(Math.max(0f, outer - inner) * 255f);
+        }));
+    }
+
+    private static void quad(DrawContext c, Identifier tex, int x, int y, int u, int v, int w, int h, int texSize, int argb) {
+        if (w <= 0 || h <= 0) return;
+        c.drawTexture(RenderLayer::getGuiTextured, tex, x, y, (float) u, (float) v, w, h, texSize, texSize, argb);
+    }
+
+    /** Poziomy gradient prostokąta (obrócony pionowy fillGradient = jedna operacja). */
+    private static void hgrad(DrawContext c, int x0, int y0, int x1, int y1, int left, int right) {
+        if (x1 <= x0 || y1 <= y0) return;
+        c.getMatrices().push();
+        c.getMatrices().translate(x0, y1, 0f);
+        c.getMatrices().multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotation((float) (-Math.PI / 2)));
+        c.fillGradient(0, 0, y1 - y0, x1 - x0, left, right);
+        c.getMatrices().pop();
+    }
+
     /** Zaokrąglony prostokąt w jednolitym kolorze (ARGB). */
     public static void rrect(DrawContext c, float x, float y, float w, float h, float r, int argb) {
         shape(c, x, y, w, h, r, argb, argb, 0);
@@ -58,113 +118,83 @@ public final class Ui {
         shape(c, x, y, w, h, r, top, bottom, 2);
     }
 
-    /** Obrys 1 px (ekranu, nie GUI) wokół zaokrąglonego prostokąta. */
+    /** Obrys 1 px ekranu wokół zaokrąglonego prostokąta. */
     public static void outline(DrawContext c, float x, float y, float w, float h, float r, int argb) {
-        float px = 1f / scale();
-        // obrys = większy kształt minus mniejszy; rysujemy pierścień z dwóch kształtów w trybie "dziury"
-        ring(c, x - px, y - px, w + 2 * px, h + 2 * px, r + px, px, argb);
-    }
-
-    /** Koło o środku (cx, cy) i promieniu r. */
-    public static void circle(DrawContext c, float cx, float cy, float r, int argb) {
-        shape(c, cx - r, cy - r, 2 * r, 2 * r, r, argb, argb, 0);
-    }
-
-    /**
-     * Wspólny rasteryzator: wnętrze pełnymi pasami, rogi piksel po pikselu z pokryciem liczonym z odległości
-     * od środka łuku (wygładzanie). mode: 0 jednolity, 1 gradient poziomy, 2 gradient pionowy.
-     */
-    private static void shape(DrawContext c, float x, float y, float w, float h, float r, int c1, int c2, int mode) {
-        if (w <= 0 || h <= 0 || ((c1 >>> 24) == 0 && (c2 >>> 24) == 0)) return;
+        if ((argb >>> 24) == 0 || w <= 0 || h <= 0) return;
         float s = scale();
-        int X = Math.round(x * s), Y = Math.round(y * s);
-        int Wp = Math.max(1, Math.round((x + w) * s) - X), Hp = Math.max(1, Math.round((y + h) * s) - Y);
-        float R = Math.max(0f, Math.min(r * s, Math.min(Wp, Hp) / 2f));
-        int rc = (int) Math.ceil(R);
+        int X = Math.round(x * s) - 1, Y = Math.round(y * s) - 1;
+        int W = Math.round((x + w) * s) + 1 - X, H = Math.round((y + h) * s) + 1 - Y;
+        int R = Math.max(1, Math.min(Math.round(r * s) + 1, Math.min(W, H) / 2));
         c.getMatrices().push();
         c.getMatrices().scale(1f / s, 1f / s, 1f);
         try {
-            if (mode == 1) {
-                // gradient poziomy: kolumnami (każda kolumna ma swój kolor i swoje wcięcie w rogach)
-                for (int i = 0; i < Wp; i++) {
-                    int col = lerp(c1, c2, Wp <= 1 ? 0f : i / (float) (Wp - 1));
-                    float dx = i < rc ? R - (i + 0.5f) : (i >= Wp - rc ? (i + 0.5f) - (Wp - R) : -1f);
-                    if (dx <= 0f) { c.fill(X + i, Y, X + i + 1, Y + Hp, col); continue; }
-                    // pokrycie pionowe w tej kolumnie
-                    float in = R - (float) Math.sqrt(Math.max(0f, R * R - dx * dx));
-                    int full0 = (int) Math.ceil(in), full1 = Hp - full0;
-                    if (full1 > full0) c.fill(X + i, Y + full0, X + i + 1, Y + full1, col);
-                    float cov = full0 - in;
-                    if (full0 > 0 && cov > 0.02f) {
-                        int pc = withAlpha(col, cov);
-                        c.fill(X + i, Y + full0 - 1, X + i + 1, Y + full0, pc);
-                        c.fill(X + i, Y + full1, X + i + 1, Y + full1 + 1, pc);
-                    }
-                }
-                return;
-            }
-            // środkowy pas (bez rogów)
-            if (Hp - 2 * rc > 0) {
-                if (mode == 2) c.fillGradient(X, Y + rc, X + Wp, Y + Hp - rc, lerp(c1, c2, rc / (float) Hp), lerp(c1, c2, (Hp - rc) / (float) Hp));
-                else c.fill(X, Y + rc, X + Wp, Y + Hp - rc, c1);
-            }
-            for (int j = 0; j < rc && j < Hp; j++) {
-                for (int side = 0; side < 2; side++) {
-                    int row = side == 0 ? j : Hp - 1 - j;
-                    if (side == 1 && row == j) continue;
-                    int col = mode == 2 ? lerp(c1, c2, Hp <= 1 ? 0f : row / (float) (Hp - 1)) : c1;
-                    float dy = R - (j + 0.5f);
-                    int full = -1;
-                    for (int i = 0; i < rc; i++) {
-                        float dx = R - (i + 0.5f);
-                        float a = R - (float) Math.sqrt(dx * dx + dy * dy) + 0.5f;
-                        if (a >= 1f) { full = i; break; }
-                        if (a > 0.02f) {
-                            int pc = withAlpha(col, a);
-                            c.fill(X + i, Y + row, X + i + 1, Y + row + 1, pc);
-                            c.fill(X + Wp - 1 - i, Y + row, X + Wp - i, Y + row + 1, pc);
-                        }
-                    }
-                    if (full < 0) full = rc;
-                    if (Wp - 2 * full > 0) c.fill(X + full, Y + row, X + Wp - full, Y + row + 1, col);
-                }
-            }
+            Identifier t = ring(R);
+            quad(c, t, X, Y, 0, 0, R, R, 2 * R, argb);
+            quad(c, t, X + W - R, Y, R, 0, R, R, 2 * R, argb);
+            quad(c, t, X, Y + H - R, 0, R, R, R, 2 * R, argb);
+            quad(c, t, X + W - R, Y + H - R, R, R, R, R, 2 * R, argb);
+            c.fill(X + R, Y, X + W - R, Y + 1, argb);
+            c.fill(X + R, Y + H - 1, X + W - R, Y + H, argb);
+            c.fill(X, Y + R, X + 1, Y + H - R, argb);
+            c.fill(X + W - 1, Y + R, X + W, Y + H - R, argb);
         } finally {
             c.getMatrices().pop();
         }
     }
 
-    /** Pierścień (obrys) o grubości t wokół zaokrąglonego prostokąta. */
-    private static void ring(DrawContext c, float x, float y, float w, float h, float r, float t, int argb) {
+    /** Koło o środku (cx, cy) i promieniu r. */
+    public static void circle(DrawContext c, float cx, float cy, float r, int argb) {
+        if ((argb >>> 24) == 0 || r <= 0) return;
         float s = scale();
-        int X = Math.round(x * s), Y = Math.round(y * s);
-        int Wp = Math.round((x + w) * s) - X, Hp = Math.round((y + h) * s) - Y;
-        float R = Math.max(1f, Math.min(r * s, Math.min(Wp, Hp) / 2f));
-        float T = Math.max(1f, t * s);
-        int rc = (int) Math.ceil(R);
+        int R = Math.max(1, Math.round(r * s));
+        int X = Math.round(cx * s) - R, Y = Math.round(cy * s) - R;
         c.getMatrices().push();
         c.getMatrices().scale(1f / s, 1f / s, 1f);
         try {
-            int ti = Math.round(T);
-            // proste odcinki
-            c.fill(X + rc, Y, X + Wp - rc, Y + ti, argb);
-            c.fill(X + rc, Y + Hp - ti, X + Wp - rc, Y + Hp, argb);
-            c.fill(X, Y + rc, X + ti, Y + Hp - rc, argb);
-            c.fill(X + Wp - ti, Y + rc, X + Wp, Y + Hp - rc, argb);
-            // łuki
-            for (int j = 0; j < rc; j++) {
-                for (int i = 0; i < rc; i++) {
-                    float dx = R - (i + 0.5f), dy = R - (j + 0.5f);
-                    float d = (float) Math.sqrt(dx * dx + dy * dy);
-                    float a = Math.min(R - d + 0.5f, d - (R - T) + 0.5f);
-                    a = Math.max(0f, Math.min(1f, a));
-                    if (a < 0.02f) continue;
-                    int pc = withAlpha(argb, a);
-                    c.fill(X + i, Y + j, X + i + 1, Y + j + 1, pc);
-                    c.fill(X + Wp - 1 - i, Y + j, X + Wp - i, Y + j + 1, pc);
-                    c.fill(X + i, Y + Hp - 1 - j, X + i + 1, Y + Hp - j, pc);
-                    c.fill(X + Wp - 1 - i, Y + Hp - 1 - j, X + Wp - i, Y + Hp - j, pc);
-                }
+            quad(c, disc(R), X, Y, 0, 0, 2 * R, 2 * R, 2 * R, argb);
+        } finally {
+            c.getMatrices().pop();
+        }
+    }
+
+    /** mode: 0 jednolity, 1 gradient poziomy, 2 gradient pionowy. */
+    private static void shape(DrawContext c, float x, float y, float w, float h, float r, int c1, int c2, int mode) {
+        if (w <= 0 || h <= 0 || ((c1 >>> 24) == 0 && (c2 >>> 24) == 0)) return;
+        float s = scale();
+        int X = Math.round(x * s), Y = Math.round(y * s);
+        int W = Math.max(1, Math.round((x + w) * s) - X), H = Math.max(1, Math.round((y + h) * s) - Y);
+        int R = Math.max(0, Math.min(Math.round(r * s), Math.min(W, H) / 2));
+        c.getMatrices().push();
+        c.getMatrices().scale(1f / s, 1f / s, 1f);
+        try {
+            if (R == 0) {
+                if (mode == 1) hgrad(c, X, Y, X + W, Y + H, c1, c2);
+                else if (mode == 2) c.fillGradient(X, Y, X + W, Y + H, c1, c2);
+                else c.fill(X, Y, X + W, Y + H, c1);
+                return;
+            }
+            Identifier d = disc(R);
+            int tl = c1, tr = mode == 1 ? c2 : c1, bl = mode == 2 ? c2 : c1, br = mode == 0 ? c1 : c2;
+            quad(c, d, X, Y, 0, 0, R, R, 2 * R, tl);
+            quad(c, d, X + W - R, Y, R, 0, R, R, 2 * R, tr);
+            quad(c, d, X, Y + H - R, 0, R, R, R, 2 * R, bl);
+            quad(c, d, X + W - R, Y + H - R, R, R, R, R, 2 * R, br);
+            if (mode == 0) {
+                c.fill(X + R, Y, X + W - R, Y + R, c1);
+                c.fill(X, Y + R, X + W, Y + H - R, c1);
+                c.fill(X + R, Y + H - R, X + W - R, Y + H, c1);
+            } else if (mode == 1) {
+                float t0 = R / (float) W, t1 = (W - R) / (float) W;
+                int a = lerp(c1, c2, t0), b = lerp(c1, c2, t1);
+                c.fill(X, Y + R, X + R, Y + H - R, c1);
+                c.fill(X + W - R, Y + R, X + W, Y + H - R, c2);
+                hgrad(c, X + R, Y, X + W - R, Y + H, a, b);
+            } else {
+                float t0 = R / (float) H, t1 = (H - R) / (float) H;
+                int a = lerp(c1, c2, t0), b = lerp(c1, c2, t1);
+                c.fillGradient(X + R, Y, X + W - R, Y + R, c1, a);
+                c.fillGradient(X, Y + R, X + W, Y + H - R, a, b);
+                c.fillGradient(X + R, Y + H - R, X + W - R, Y + H, b, c2);
             }
         } finally {
             c.getMatrices().pop();
@@ -205,7 +235,23 @@ public final class Ui {
 
     private static TextRenderer tr() { return MinecraftClient.getInstance().textRenderer; }
 
-    public static Text t(String s, boolean bold) { return Text.literal(s).setStyle(bold ? FONT_BOLD : FONT); }
+    public static Text t(String s, boolean bold) { return Text.literal(s).setStyle(bold ? FONT_BOLD[fk()] : FONT[fk()]); }
+
+    public static Text tBig(String s) { return Text.literal(s).setStyle(FONT_BIG[fk()]); }
+
+    public static int widthBig(String s) { return tr().getWidth(tBig(s)); }
+
+    /** Duży pogrubiony tekst (tytuły) - osobny rozmiar czcionki zamiast powiększania, więc bez rozmycia. */
+    public static void big(DrawContext c, String s, float x, float y, int argb) {
+        if ((argb >>> 24) < 6 || s == null) return;
+        float k = scale();
+        float px = Math.round(x * k) / k, py = Math.round(y * k) / k;
+        int ix = (int) Math.floor(px), iy = (int) Math.floor(py);
+        c.getMatrices().push();
+        c.getMatrices().translate(px - ix, py - iy, 0f);
+        c.drawText(tr(), tBig(s), ix, iy, argb, false);
+        c.getMatrices().pop();
+    }
 
     public static int width(String s) { return tr().getWidth(t(s, false)); }
 
@@ -235,6 +281,10 @@ public final class Ui {
 
     private static void draw(DrawContext c, String s, float x, float y, int argb, boolean b) {
         if ((argb >>> 24) < 6 || s == null || s.isEmpty()) return;
+        // pozycja zaokrąglona do piksela ekranu: bez przesunięć o ułamek piksela (ostre litery)
+        float k = scale();
+        x = Math.round(x * k) / k;
+        y = Math.round(y * k) / k;
         int ix = (int) Math.floor(x), iy = (int) Math.floor(y);
         float fx = x - ix, fy = y - iy;
         if (fx != 0f || fy != 0f) {
@@ -283,6 +333,6 @@ public final class Ui {
 
     /** Zawija akapit do szerokości (czcionką UI). */
     public static java.util.List<OrderedText> wrap(String s, int maxW) {
-        return tr().wrapLines(Text.literal(s).setStyle(FONT), Math.max(20, maxW));
+        return tr().wrapLines(Text.literal(s).setStyle(FONT[fk()]), Math.max(20, maxW));
     }
 }

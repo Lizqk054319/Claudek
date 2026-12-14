@@ -395,7 +395,7 @@ public final class PostFx {
             resTex[i] = newTexture(w, h, GL30.GL_RGBA16F);
             resFbo[i] = newFbo(resTex[i]);
         }
-        int lw = w, lh = h;
+        int lw = Math.max(2, w / 2), lh = Math.max(2, h / 2);
         for (int i = 0; i < MAX_LV; i++) {
             lw = Math.max(1, lw / 2);
             lh = Math.max(1, lh / 2);
@@ -479,10 +479,17 @@ public final class PostFx {
     private static volatile float gpuMs = -1f;
     private static volatile long gpuStamp;
 
-    /** Średni czas GPU efektów KosaVisuals w ms (albo -1, gdy brak pomiaru / karta go nie obsługuje). */
-    public static float gpuMs() { return System.currentTimeMillis() - gpuStamp > 1500 ? -1f : gpuMs; }
+    private static volatile long measureUntil;
+
+    /** Średni czas GPU efektów KosaVisuals w ms (albo -1, gdy brak pomiaru / karta go nie obsługuje).
+     *  Wywołanie włącza pomiar na 2 s: mierzymy tylko wtedy, gdy ktoś patrzy na wynik (otwarte menu). */
+    public static float gpuMs() {
+        measureUntil = System.currentTimeMillis() + 2000;
+        return System.currentTimeMillis() - gpuStamp > 1500 ? -1f : gpuMs;
+    }
 
     private static void timerBegin() {
+        if (System.currentTimeMillis() > measureUntil) { qIdx = -1; return; }
         if (!timerChecked) {
             timerChecked = true;
             try {
@@ -514,7 +521,7 @@ public final class PostFx {
     }
 
     private static void timerEnd() {
-        if (!timerOk || qIdx < 0) return;
+        if (!timerOk || qIdx < 0 || qBusy == null) return;
         GL33.glQueryCounter(qEnd[qIdx], GL33.GL_TIMESTAMP);
         qBusy[qIdx] = true;
     }
@@ -522,9 +529,9 @@ public final class PostFx {
     // ------------------------------------------------------------------ parametry jakości
 
     /** Liczba poziomów bloomu (szerokość poświaty) dla Low..Ultra. */
-    static final int[] BLOOM_LEVELS = {4, 5, 6, 6};
+    static final int[] BLOOM_LEVELS = {3, 4, 5, 5};
     /** Próbki promieni słońca dla Low..Ultra. */
-    static final int[] RAY_SAMPLES = {16, 28, 40, 64};
+    static final int[] RAY_SAMPLES = {12, 20, 32, 48};
 
     private static int quality() { return MathHelper.clamp(HoloConfig.get().gfxQuality, 0, 3); }
 
@@ -773,7 +780,7 @@ public final class PostFx {
                 float bk = MathHelper.clamp(cfg.bloomIntensity, 0f, 1f) * BLOOM_GAIN;
                 GL20.glUniform4f(uFx, bk, vig, sharp, e.raysK * 0.6f);
                 bindUnit(3, rays ? raysTex : 0);
-                pass(5, curTex, bloom ? upTex[1] : curTex, w, h);
+                pass(5, curTex, bloom ? upTex[0] : curTex, w, h);
                 bindUnit(2, 0);
                 bindUnit(3, 0);
                 src = compTex;
@@ -810,13 +817,13 @@ public final class PostFx {
     /** Moc bloomu przy suwaku 100%. */
     static final float BLOOM_GAIN = 0.8f;
 
-    /** Bloom: jasne miejsca na 1/2, zmniejszenia do 1/2^n, powiększenia z sumowaniem. Wynik w upTex[1] (1/4). */
+    /** Bloom: jasne miejsca od razu na 1/4, zmniejszenia do 1/2^n, powiększenia z sumowaniem. Wynik w upTex[0] (1/4). */
     private static int bloomChain(HoloConfig cfg, int w, int h) {
         int levels = Math.min(BLOOM_LEVELS[quality()], MAX_LV);
-        while (levels > 3 && (lvW[levels - 1] < 4 || lvH[levels - 1] < 4)) levels--;
+        while (levels > 2 && (lvW[levels - 1] < 4 || lvH[levels - 1] < 4)) levels--;
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, dnFbo[0]);
         GL20.glUniform1f(uMix, MathHelper.clamp(cfg.bloomThreshold, 0.4f, 0.98f));
-        GL20.glUniform2f(uStep, 1f / w, 1f / h);
+        GL20.glUniform2f(uStep, 1.5f / w, 1.5f / h);   // poziom 0 = 1/4 rozdzielczości: 4 próbki dwuliniowe pokrywają 4x4 piksele
         pass(4, curTex, curTex, lvW[0], lvH[0]);
         for (int i = 1; i < levels; i++) {
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, dnFbo[i]);
@@ -826,7 +833,7 @@ public final class PostFx {
         // powiększenia od najniższego poziomu; szersze poziomy ważone mocniej = miękka, szeroka poświata
         int lowest = dnTex[levels - 1];
         GL20.glUniform1f(uMix, BLOOM_SPREAD);
-        for (int i = levels - 2; i >= 1; i--) {
+        for (int i = levels - 2; i >= 0; i--) {
             int from = i == levels - 2 ? lowest : upTex[i + 1];
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, upFbo[i]);
             GL20.glUniform2f(uStep, 1f / lvW[i + 1], 1f / lvH[i + 1]);

@@ -89,4 +89,4 @@ Otwórz czat i najedź na element Spotify: tekst piosenki (lrclib.net), pasek pr
 Skróty (Sterowanie → KosaVisuals): `[` poprzedni, `]` następny, `\` pauza/play.
 
 ## Uwaga przy aktualizacji
-Plik moda nazywa się `KosaVisuals-2.0.0-test.4.jar`. Usuń ze `mods` starsze `KosaVisuals-*.jar` / `holovis-*.jar`.
+Plik moda nazywa się `KosaVisuals-2.0.0-test.5.jar`. Usuń ze `mods` starsze `KosaVisuals-*.jar` / `holovis-*.jar`.

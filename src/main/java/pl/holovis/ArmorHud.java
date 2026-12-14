@@ -16,56 +16,18 @@ import net.minecraft.registry.Registries;
 public final class ArmorHud {
     private ArmorHud() {}
 
-    private static final int TW = 34, TH = 42, GAP = 3;
+    private static final int TW = 34, TH = 44, GAP = 4;
 
-    private static final String[][] SHAPES = {
-            {   // hełm
-                    "....####....",
-                    "..########..",
-                    ".##########.",
-                    "############",
-                    "####....####",
-                    "###......###",
-                    "###......###",
-                    "##........##"},
-            {   // napierśnik
-                    "###......###",
-                    "####....####",
-                    "############",
-                    "############",
-                    ".##########.",
-                    "..########..",
-                    "..########..",
-                    "..########..",
-                    "..########.."},
-            {   // spodnie
-                    "############",
-                    "############",
-                    "####....####",
-                    "###......###",
-                    "###......###",
-                    "###......###",
-                    "###......###",
-                    "###......###"},
-            {   // buty
-                    "###......###",
-                    "###......###",
-                    "###......###",
-                    "####....####",
-                    "#####..#####",
-                    "#####..#####"},
-            {   // miecz
-                    "..........##",
-                    ".........###",
-                    "........###.",
-                    ".......###..",
-                    "..#...###...",
-                    "..##.###....",
-                    "...####.....",
-                    "...###......",
-                    "..##.##.....",
-                    ".##.........",
-                    "##.........."}};
+    /** Puste sloty: oryginalne obrysy z ekwipunku Minecrafta (przyciemnione). */
+    private static final net.minecraft.util.Identifier[] EMPTY = {
+            net.minecraft.util.Identifier.ofVanilla("container/slot/helmet"),
+            net.minecraft.util.Identifier.ofVanilla("container/slot/chestplate"),
+            net.minecraft.util.Identifier.ofVanilla("container/slot/leggings"),
+            net.minecraft.util.Identifier.ofVanilla("container/slot/boots"),
+            net.minecraft.util.Identifier.ofVanilla("container/slot/sword")};
+    private static final net.minecraft.item.Item[] PREVIEW = {
+            net.minecraft.item.Items.DIAMOND_HELMET, net.minecraft.item.Items.NETHERITE_CHESTPLATE,
+            net.minecraft.item.Items.IRON_LEGGINGS, net.minecraft.item.Items.GOLDEN_BOOTS, net.minecraft.item.Items.DIAMOND_SWORD};
 
     private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
@@ -103,49 +65,43 @@ public final class ArmorHud {
         return f > 0.5f ? Gfx.mix(0xFFD23C, 0x4CE07A, (f - 0.5f) * 2f) : Gfx.mix(0xFF3C4E, 0xFFD23C, f * 2f);
     }
 
-    private static void shape(DrawContext c, String[] rows, int x, int y, int rgb, float a) {
-        for (int r = 0; r < rows.length; r++) {
-            int col = Gfx.mix(Gfx.mix(rgb, 0xFFFFFF, 0.25f), Gfx.mix(rgb, 0x000000, 0.35f), r / (float) Math.max(1, rows.length - 1));
-            String row = rows[r];
-            for (int i = 0; i < row.length(); i++) {
-                if (row.charAt(i) != '#') continue;
-                c.fill(x + i, y + r, x + i + 1, y + r + 1, Gfx.argb(col, a));
-            }
-        }
-    }
-
     public static void draw(DrawContext ctx, int x, int y, boolean preview) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        TextRenderer tr = mc.textRenderer;
         int n = count();
         long now = System.currentTimeMillis();
         for (int i = 0; i < n; i++) {
             ItemStack st = ItemStack.EMPTY;
             if (mc.player != null) st = i < 4 ? mc.player.getEquippedStack(SLOTS[i]) : mc.player.getMainHandStack();
-            float f;
+            if (preview && st.isEmpty()) {
+                st = new ItemStack(PREVIEW[i]);
+                st.setDamage((int) (st.getMaxDamage() * new float[]{0f, 0.38f, 0.73f, 0.91f, 0.2f}[i]));
+            }
             boolean has = !st.isEmpty();
             int max = has ? st.getMaxDamage() : 0;
-            if (preview && !has) { has = true; f = new float[]{1f, 0.62f, 0.27f, 0.09f, 0.8f}[i]; }
-            else f = max > 0 ? 1f - st.getDamage() / (float) max : 1f;
-            int mat = preview && st.isEmpty() ? new int[]{0x4FE3E0, 0x8A7486, 0xDCE1E8, 0xF5C542, 0x4FE3E0}[i] : material(st);
+            float f = max > 0 ? 1f - st.getDamage() / (float) max : 1f;
+            int mat = material(st);
             int dc = dur(f);
             int tx = x + i * (TW + GAP);
 
-            Gfx.rrect(ctx, tx, y, TW, TH, 7, 0xC80B0E15);
-            if (has) Gfx.rboxV(ctx, tx, y, TW, 22, 7, Gfx.argb(mat, 0.22f), Gfx.argb(mat, 0f));
-            String[] sh = SHAPES[i];
-            int sx = tx + (TW - 12) / 2, sy = y + 4 + (11 - sh.length) / 2;
-            shape(ctx, sh, sx, sy, mat, has ? 1f : 0.18f);
+            // kafelek: ciemne szkło, delikatny obrys, poświata w kolorze materiału
+            Ui.rrect(ctx, tx, y, TW, TH, 8, 0xD00B0B11);
+            if (has) Ui.rrectV(ctx, tx, y, TW, 24, 8, Gfx.argb(mat, 0.20f), Gfx.argb(mat, 0f));
+            Ui.outline(ctx, tx, y, TW, TH, 8, has ? Gfx.argb(mat, 0.25f) : 0x18FFFFFF);
 
+            int ix = tx + (TW - 16) / 2, iy = y + 5;
             if (has) {
-                boolean low = f < 0.15f && (now / 350) % 2 == 0;
-                String pct = (max > 0 || preview) ? Math.round(f * 100) + "%" : "∞";
-                Ui.text(ctx, pct, tx + (TW - Ui.width(pct)) / 2, y + 18, low ? 0xFFFF5A5A : 0xFFF2F5FA, true);
-                int bx = tx + 4, bw = TW - 8, by = y + TH - 7;
-                Gfx.rrect(ctx, bx, by, bw, 3, 1, 0x30FFFFFF);
-                Gfx.rrect(ctx, bx, by, Math.max(2, (int) (bw * f)), 3, 1, 0xFF000000 | dc);
+                ctx.drawItem(st, ix, iy);
+                boolean low = max > 0 && f < 0.15f && (now / 350) % 2 == 0;
+                String pct = max > 0 ? Math.round(f * 100) + "%" : "∞";
+                Ui.text(ctx, pct, tx + (TW - Ui.width(pct)) / 2f, y + 24, low ? 0xFFFF5A5A : 0xFFF2F0F8);
+                if (max > 0) {
+                    float bx = tx + 6, bw = TW - 12, by = y + TH - 7;
+                    Ui.rrect(ctx, bx, by, bw, 2.5f, 1.25f, 0x26FFFFFF);
+                    Ui.rrect(ctx, bx, by, Math.max(2.5f, bw * f), 2.5f, 1.25f, 0xFF000000 | dc);
+                }
             } else {
-                Ui.text(ctx, "-", tx + (TW - Ui.width("-")) / 2, y + 18, 0xFF4E5668, false);
+                ctx.drawGuiTexture(net.minecraft.client.render.RenderLayer::getGuiTextured, EMPTY[i], ix, iy, 16, 16, 0x55FFFFFF);
+                Ui.text(ctx, "brak", tx + (TW - Ui.width("brak")) / 2f, y + 24, 0x806E6A85);
             }
         }
     }
