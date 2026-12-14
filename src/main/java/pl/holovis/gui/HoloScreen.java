@@ -556,7 +556,7 @@ public class HoloScreen extends Screen {
     //  Paleta i proste kształty
     // =====================================================================
     private static final int C_WIN = 0x0B0B11, C_SIDE = 0x08080D, C_CARD = 0x13131B, C_CARD_HI = 0x191924,
-            C_INNER = 0x0E0E15, C_LINE = 0x23232F, C_TRACK = 0x262633, C_MUTED = 0x8B88A3, C_FIELD = 0x101018;
+            C_INNER = 0x0E0E15, C_LINE = 0x23232F, C_TRACK = 0x2E2E3E, C_MUTED = 0x8B88A3, C_FIELD = 0x101018;
 
     private int argb(int rgb, float a) {
         return (((int) (MathHelper.clamp(a * fade, 0f, 1f) * 255)) << 24) | (rgb & 0xFFFFFF);
@@ -603,7 +603,7 @@ public class HoloScreen extends Screen {
     private void toggle(DrawContext c, Object key, int x, int y, boolean on) {
         float t = anim(key, on ? 1f : 0f, 16f);
         int w = 20, h = 10;
-        rrect(c, x, y, w, h, 5, argb(mix(C_TRACK, 0x000000, 0.1f), 1f));
+        rrect(c, x, y, w, h, 5, argb(C_TRACK, 1f));
         if (t > 0.01f) {
             if (grad) Gfx.rboxH(c, x, y, w, h, 5, argb(accent, t), argb(accent2, t));
             else rrect(c, x, y, w, h, 5, argb(accent, t));

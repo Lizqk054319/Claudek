@@ -158,7 +158,7 @@ public final class PostFx {
                         if (texture(uDepth, q).r >= 0.99999) {
                             float l = max(dot(texture(uTex, q).rgb, LUMA) - 0.3, 0.0);
                             vec2 s = (q - uSunUv) * vec2(uMix, 1.0);
-                            acc += l * exp(-dot(s, s) * 8.0) * decay;
+                            acc += l * exp(-dot(s, s) * 14.0) * decay;
                         }
                         decay *= 0.975;
                     }
@@ -771,7 +771,7 @@ public final class PostFx {
                 GL20.glUniform4f(uSunCol, e.sunR, e.sunG, e.sunB, 0f);
                 GL20.glUniformMatrix3fv(uViewInv, false, e.viewInv);
                 float bk = MathHelper.clamp(cfg.bloomIntensity, 0f, 1f) * BLOOM_GAIN;
-                GL20.glUniform4f(uFx, bk, vig, sharp, e.raysK);
+                GL20.glUniform4f(uFx, bk, vig, sharp, e.raysK * 0.6f);
                 bindUnit(3, rays ? raysTex : 0);
                 pass(5, curTex, bloom ? upTex[1] : curTex, w, h);
                 bindUnit(2, 0);

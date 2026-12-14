@@ -62,7 +62,7 @@ public class NametagScreen extends Screen {
         String[] labels = {"Nametag", "First Line", "Second Line", "Size", "Height", "Mode", "Font", "Kolor", "Logo"};
         for (int i = 0; i < labels.length; i++) {
             int ry = y + 38 + i * ROW;
-            t(c, labels[i], x + 14, ry + 8, 0xE8EEF8);
+            t(c, labels[i], x + 14, ry + 8, 0xECEAF5);
             boolean hov = in(mx, my, cx, ry, cw, 24);
             switch (i) {
                 case 0 -> { box(c, cx + cw - 56, ry, 56, 24, hov); String s = cfg.ntOn ? "ON" : "OFF"; t(c, s, cx + cw - 28 - textRenderer.getWidth(s) / 2, ry + 8, cfg.ntOn ? 0x5CE08A : 0xFF6B7A); }
@@ -134,7 +134,7 @@ public class NametagScreen extends Screen {
         c.fill(0, 0, vw, vh, 0x80000000);
         Gfx.rrect(c, px, py, pw, ph, 10, 0xFA1A1C22);
         Gfx.rrect(c, px + 8, py + 8, pw - 44, 18, 4, 0xFF101217);
-        t(c, search.isEmpty() ? "Szukaj..." : search + "_", px + 14, py + 13, search.isEmpty() ? 0x5E6678 : 0xFFFFFF);
+        t(c, search.isEmpty() ? "Szukaj..." : search + "_", px + 14, py + 13, search.isEmpty() ? 0x6E6A85 : 0xFFFFFF);
         t(c, "✕", px + pw - 24, py + 13, 0xFFFFFF);
         int i2 = 0;
         for (int i = -1; i < CustomNametag.ICONS.length; i++) {
@@ -154,7 +154,7 @@ public class NametagScreen extends Screen {
                 c.drawText(textRenderer, ic, -textRenderer.getWidth(ic) / 2, 0, 0xFFFFFFFF, false);
             }
             c.getMatrices().pop();
-            t(c, name, bx + (56 - textRenderer.getWidth(name)) / 2, by + 36, 0xE8EEF8);
+            t(c, name, bx + (56 - textRenderer.getWidth(name)) / 2, by + 36, 0xECEAF5);
             i2++;
         }
     }

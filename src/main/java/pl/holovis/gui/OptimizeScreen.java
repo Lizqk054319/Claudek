@@ -50,9 +50,9 @@ public class OptimizeScreen extends Screen {
     }
 
     private void toggle(DrawContext c, int x, int y, String label, boolean on, int accent) {
-        Gfx.rrect(c, x, y, 22, 12, 6, Gfx.argb(on ? accent : 0x3A4254, 0.95f));
+        Gfx.rrect(c, x, y, 22, 12, 6, Gfx.argb(on ? accent : 0x2A2A38, 0.95f));
         Gfx.circle(c, on ? x + 16 : x + 6, y + 6, 4, 0xFFFFFFFF);
-        t(c, label, x + 28, y + 2, 0xE8EEF8);
+        t(c, label, x + 28, y + 2, 0xECEAF5);
     }
 
     @Override

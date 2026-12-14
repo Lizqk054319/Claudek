@@ -96,7 +96,7 @@ public class KosaChatScreen extends Screen {
         int x = (vw - W) / 2, y = (vh - H) / 2;
 
         Gfx.rrect(c, x - 1, y - 1, W + 2, H + 2, 13, Gfx.argb(accent, 0.35f));
-        Gfx.rrect(c, x, y, W, H, 12, 0xF510141D);
+        Gfx.rrect(c, x, y, W, H, 12, 0xF50E0E15);
         Gfx.rboxV(c, x, y, W, 40, 12, Gfx.argb(accent, 0.14f), Gfx.argb(accent, 0f));
         String title = readOnly ? titleA + "  ↔  " + titleB : titleA;
         Gfx.text(c, textRenderer, textRenderer.trimToWidth(title, W - 60), x + 14, y + 12, 0xFFFFFFFF, false);
@@ -145,7 +145,7 @@ public class KosaChatScreen extends Screen {
             }
         }
         // maski górnej i dolnej krawędzi listy
-        c.fill(x + 4, y + 40, x + W - 4, top, 0xF510141D);
+        c.fill(x + 4, y + 40, x + W - 4, top, 0xF50E0E15);
         if (msgs.isEmpty()) {
             String s = readOnly ? "Brak wiadomości" : "Napisz pierwszą wiadomość do " + partnerName;
             Gfx.text(c, textRenderer, s, x + (W - textRenderer.getWidth(s)) / 2, (top + bottom) / 2, 0xFF5E6678, false);

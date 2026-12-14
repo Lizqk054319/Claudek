@@ -47,6 +47,12 @@ public class Screenshots implements FabricClientGameTest {
             ctx.runOnClient(mc -> { mc.options.getGuiScale().setValue(2); mc.onResolutionChanged(); });
             menu(ctx, "World", "Jump Circles", "05_menu_world_skala2");
             ctx.runOnClient(mc -> { mc.options.getGuiScale().setValue(0); mc.onResolutionChanged(); });
+            ctx.setScreen(pl.holovis.gui.ConfigScreen::new);
+            ctx.waitTicks(20);
+            ctx.takeScreenshot("06_configi");
+            ctx.setScreen(pl.holovis.gui.AccountScreen::new);
+            ctx.waitTicks(20);
+            ctx.takeScreenshot("07_konto");
             ctx.setScreen(() -> null);
 
             // ---- świat: bez efektów / z efektami ----

@@ -24,7 +24,7 @@ import java.util.function.BooleanSupplier;
  */
 public class AccountScreen extends Screen {
     private static final int W = 340, H = 330, ROWH = 18;
-    private static final int GOLD = 0xFFC83D, GOOD = 0x5CE08A, BAD = 0xFF6B7A, GRAY = 0x8A93A6;
+    private static final int GOLD = 0xFFC83D, GOOD = 0x5CE08A, BAD = 0xFF6B7A, GRAY = 0x8B88A3;
 
     private float sc = 1f;
     private int vw, vh;
@@ -99,11 +99,11 @@ public class AccountScreen extends Screen {
     }
 
     private void field(DrawContext c, int x, int y, int w, int h, String val, String hint, boolean foc, int accent) {
-        Gfx.rrect(c, x, y, w, h, 5, 0xE00A0D14);
+        Gfx.rrect(c, x, y, w, h, 5, 0xE00E0E15);
         c.drawBorder(x, y, w, h, Gfx.argb(accent, foc ? 0.85f : 0.25f));
         boolean empty = val.isEmpty() && !foc;
         String s = empty ? hint : val + (foc && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
-        t(c, textRenderer.trimToWidth(s, w - 12), x + 6, y + (h - 8) / 2, empty ? 0x5E6678 : 0xFFFFFF);
+        t(c, textRenderer.trimToWidth(s, w - 12), x + 6, y + (h - 8) / 2, empty ? 0x6E6A85 : 0xFFFFFF);
     }
 
     private void btn(DrawContext c, int x, int y, int w, int h, String s, int col, boolean hov, boolean on) {
@@ -125,14 +125,14 @@ public class AccountScreen extends Screen {
         int edge = owner ? GOLD : accent;
 
         Gfx.rrect(c, x - 1, y - 1, W + 2, H + 2, 13, Gfx.argb(edge, 0.35f));
-        Gfx.rrect(c, x, y, W, H, 12, 0xF510141D);
+        Gfx.rrect(c, x, y, W, H, 12, 0xF50E0E15);
         Gfx.rboxV(c, x, y, W, 46, 12, Gfx.argb(edge, 0.14f), Gfx.argb(edge, 0f));
         c.getMatrices().push();
         c.getMatrices().translate(x + 18, y + 14, 0f);
         c.getMatrices().scale(1.5f, 1.5f, 1f);
         t(c, "Konto KosaVisuals", 0, 0, 0xFFFFFF);
         c.getMatrices().pop();
-        btn(c, x + W - 34, y + 12, 22, 22, "x", 0x3A4254, in(mx, my, x + W - 34, y + 12, 22, 22), false);
+        btn(c, x + W - 34, y + 12, 22, 22, "x", 0x2A2A38, in(mx, my, x + W - 34, y + 12, 22, 22), false);
 
         int hx = x + 18, hy = y + 48;
         if (client != null && client.player != null) {
@@ -166,7 +166,7 @@ public class AccountScreen extends Screen {
             int tyy = tabsY(), tw = (W - 36) / tabs.length;
             for (int i = 0; i < tabs.length; i++) {
                 int tx = x + 18 + i * tw;
-                btn(c, tx, tyy, tw - 4, 18, tabs[i], tab == i ? (owner ? GOLD : accent) : 0x3A4254, in(mx, my, tx, tyy, tw - 4, 18), tab == i);
+                btn(c, tx, tyy, tw - 4, 18, tabs[i], tab == i ? (owner ? GOLD : accent) : 0x2A2A38, in(mx, my, tx, tyy, tw - 4, 18), tab == i);
             }
             int ly = tyy + 24, lh = y + H - 30 - ly, visible = Math.max(1, lh / ROWH);
             Gfx.rrect(c, x + 14, ly, W - 28, lh, 8, 0x40000000);
@@ -185,7 +185,7 @@ public class AccountScreen extends Screen {
                         t(c, textRenderer.trimToWidth(u.display(), 100), x + 22, ry + 5, ow ? GOLD : 0xFFFFFF);
                         t(c, textRenderer.trimToWidth("@" + u.mc(), 70), x + 128, ry + 5, GRAY);
                         boolean fr = Accounts.isFriend(u.id());
-                        btn(c, x + W - 114, ry + 1, 18, 14, fr ? "\u2713" : "+", fr ? GOOD : 0x3A4254, in(mx, my, x + W - 114, ry + 1, 18, 14), fr);
+                        btn(c, x + W - 114, ry + 1, 18, 14, fr ? "\u2713" : "+", fr ? GOOD : 0x2A2A38, in(mx, my, x + W - 114, ry + 1, 18, 14), fr);
                         btn(c, x + W - 92, ry + 1, 70, 14, "Wiadomość", accent, in(mx, my, x + W - 92, ry + 1, 70, 14), false);
                     }
                 }
@@ -215,11 +215,11 @@ public class AccountScreen extends Screen {
                     String n = pl.get(i + scroll);
                     int ry = ly + 3 + i * ROWH;
                     String r = Accounts.rank(n);
-                    t(c, textRenderer.trimToWidth(n, 100), x + 22, ry + 5, r.isEmpty() ? 0xE8EEF8 : Accounts.rankColor(r));
+                    t(c, textRenderer.trimToWidth(n, 100), x + 22, ry + 5, r.isEmpty() ? 0xECEAF5 : Accounts.rankColor(r));
                     int bx = x + W - 22 - 4 * 44;
                     for (int k = 0; k < 4; k++) {
                         String lab = k == 0 ? "-" : (k == 3 ? "V-WŁ" : Accounts.RANKS[k]);
-                        int col = k == 0 ? 0x3A4254 : Accounts.RANK_COLORS[k];
+                        int col = k == 0 ? 0x2A2A38 : Accounts.RANK_COLORS[k];
                         boolean on = Accounts.RANKS[k].equals(r);
                         btn(c, bx + k * 44, ry + 1, 40, 14, lab, col, in(mx, my, bx + k * 44, ry + 1, 40, 14), on);
                     }
@@ -245,9 +245,9 @@ public class AccountScreen extends Screen {
                     Feature f = fs.get(i + scroll);
                     int ry = ly + 3 + i * ROWH;
                     boolean on = f.on().getAsBoolean();
-                    t(c, f.label(), x + 22, ry + 5, 0xE8EEF8);
+                    t(c, f.label(), x + 22, ry + 5, 0xECEAF5);
                     String st = on ? "WŁ." : "WYŁ.";
-                    Gfx.rrect(c, x + W - 66, ry + 2, 44, 13, 4, Gfx.argb(on ? GOOD : 0x3A4254, on ? 0.8f : 0.6f));
+                    Gfx.rrect(c, x + W - 66, ry + 2, 44, 13, 4, Gfx.argb(on ? GOOD : 0x2A2A38, on ? 0.8f : 0.6f));
                     t(c, st, x + W - 44 - textRenderer.getWidth(st) / 2, ry + 5, 0xFFFFFF);
                 }
             } else {
@@ -258,7 +258,7 @@ public class AccountScreen extends Screen {
                 for (int i = 0; i < Math.min(visible, cs.size() - scroll); i++) {
                     var m = cs.get(i + scroll);
                     int ry = ly + 3 + i * ROWH;
-                    t(c, textRenderer.trimToWidth(m.a() + "  \u2194  " + m.b(), W - 120), x + 22, ry + 5, 0xE8EEF8);
+                    t(c, textRenderer.trimToWidth(m.a() + "  \u2194  " + m.b(), W - 120), x + 22, ry + 5, 0xECEAF5);
                     btn(c, x + W - 84, ry + 1, 62, 14, "Otwórz", GOLD, in(mx, my, x + W - 84, ry + 1, 62, 14), false);
                 }
             }
