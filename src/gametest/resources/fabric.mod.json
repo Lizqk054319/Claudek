@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "holovis-gametest",
+  "version": "1.0.0",
+  "name": "KosaVisuals - zrzuty ekranu",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["pl.holovis.gametest.Screenshots"]
+  },
+  "depends": { "holovis": "*" }
+}

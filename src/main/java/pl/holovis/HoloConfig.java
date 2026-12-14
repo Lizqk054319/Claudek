@@ -84,14 +84,14 @@ public class HoloConfig {
     public float fillAlpha = 0.25f;
     public ColorSetting hitboxColor = new ColorSetting(0x00F0FF);
 
-    public ColorSetting guiColor = new ColorSetting(0x4C8DFF);
+    public ColorSetting guiColor = new ColorSetting(0x8B5CF6);
     public boolean hologramFx = false;
-    public ColorSetting guiColor2 = new ColorSetting(0xA05CFF);
+    public ColorSetting guiColor2 = new ColorSetting(0xC084FC);
     public boolean guiGradient = false;
     public boolean guiGradientText = false;
-    public ColorSetting guiBg = new ColorSetting(0x1A2230);
-    public float guiBgAlpha = 0.80f;
-    public ColorSetting textColor = new ColorSetting(0xE8EEF8);
+    public ColorSetting guiBg = new ColorSetting(0x0B0B11);
+    public float guiBgAlpha = 0.94f;
+    public ColorSetting textColor = new ColorSetting(0xECEAF5);
 
     public boolean skyEnabled = false;
     public int skyPreset = 0;   // 0 = własny, reszta: SkyHelper.PRESETS
@@ -128,7 +128,7 @@ public class HoloConfig {
     public ColorSetting dmgColor = new ColorSetting(0xFF4D5E);
 
     /** Wersja wyglądu menu: starsze configi dostają nowy, ciemny styl "glass". */
-    public int uiVer = 2;
+    public int uiVer = 3;
 
     public boolean targetHud = true, targetHearts = true, targetArmor = true;
     public ColorSetting tgColor = new ColorSetting(0x00F0FF);
@@ -487,17 +487,17 @@ public class HoloConfig {
                 HoloConfig loaded = GSON.fromJson(o, HoloConfig.class);
                 if (loaded != null) {
                     instance = loaded;
-                    // starszy wygląd menu -> nowy, ciemny styl "glass"
-                    boolean old = !o.has("uiVer") || o.get("uiVer").getAsInt() < 2;
+                    // starszy wygląd menu -> nowy motyw 2.0: czarne okno, fioletowy akcent
+                    boolean old = !o.has("uiVer") || o.get("uiVer").getAsInt() < 3;
                     if (old) {
-                        instance.uiVer = 2;
-                        instance.guiColor = new ColorSetting(0x4C8DFF);
-                        instance.guiColor2 = new ColorSetting(0xA05CFF);
+                        instance.uiVer = 3;
+                        instance.guiColor = new ColorSetting(0x8B5CF6);
+                        instance.guiColor2 = new ColorSetting(0xC084FC);
                         instance.guiGradient = false;
                         instance.guiGradientText = false;
-                        instance.guiBg = new ColorSetting(0x1A2230);
-                        instance.guiBgAlpha = 0.80f;
-                        instance.textColor = new ColorSetting(0xE8EEF8);
+                        instance.guiBg = new ColorSetting(0x0B0B11);
+                        instance.guiBgAlpha = 0.94f;
+                        instance.textColor = new ColorSetting(0xECEAF5);
                         instance.hologramFx = false;
                     }
                 }

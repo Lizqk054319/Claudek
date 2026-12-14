@@ -26,3 +26,34 @@ java {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
 }
+
+// ---------------------------------------------------------------------------------------------
+// Zrzuty ekranu z prawdziwej gry (Fabric client gametest). Włączane tylko flagą -Pshots,
+// więc zwykły build i JAR moda się nie zmieniają. Uruchamia: gradle runClientGameTest -Pshots
+// ---------------------------------------------------------------------------------------------
+if (project.hasProperty('shots')) {
+    sourceSets {
+        gametest {
+            compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+            runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+        }
+    }
+    loom {
+        mods {
+            register("holovis") { sourceSet sourceSets.main }
+            register("holovis-gametest") { sourceSet sourceSets.gametest }
+        }
+        runs {
+            clientGameTest {
+                client()
+                name = "Client Game Test"
+                source sourceSets.gametest
+                property "fabric.client.gametest"
+                property "fabric.client.gametest.disableNetworkSynchronizer", "true"
+                programArgs "--width", "1920", "--height", "1080"
+                runDir "build/run/clientGameTest"
+                ideConfigGenerated false
+            }
+        }
+    }
+}

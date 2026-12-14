@@ -32,14 +32,15 @@ import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
-/** Menu w stylu kolumn z modułami: panele, przełączniki, rozwijane ustawienia, gradient, własne kolory. */
+/**
+ * Menu KosaVisuals: jedno okno z paskiem kategorii (ikony), listą modułów z opisami i rozwijanymi
+ * ustawieniami w kolumnach. Ciemny motyw z akcentem (domyślnie fiolet), płynne animacje.
+ */
 public class HoloScreen extends Screen {
-    private static final int PW = 144, GAP = 8, HEAD = 24, ROW = 20;
-    private static final int GRAY = 0x8791A6;
     private static final int CELL = 3, WN = 26;                 // kółko kolorów: 26x26 komórek po 3 px
     private static final int[] WHEEL = buildWheel();
-    private static final int[] PRESETS = {0x00F0FF, 0x3D7BFF, 0xB04CFF, 0xFF4FD8, 0xFF3B3B, 0xFF9A1F, 0xFFE81F, 0x3BFF7A, 0xFFFFFF};
-    private static final int[] NEUTRALS = {0x000000, 0x0A1020, 0x151515, 0x1E2A3A, 0x3A3A48, 0x808080, 0xC8C8C8, 0xE8EEF8, 0xFFFFFF};
+    private static final int[] PRESETS = {0x8B5CF6, 0xC084FC, 0xFF4FD8, 0x3D7BFF, 0x00F0FF, 0x3BFF7A, 0xFFE81F, 0xFF9A1F, 0xFF3B3B, 0xFFFFFF};
+    private static final int[] NEUTRALS = {0x000000, 0x0B0B11, 0x13131B, 0x1E1E2A, 0x2E2E3E, 0x808080, 0xC8C8C8, 0xECEAF5, 0xFFFFFF};
 
     private static int[] buildWheel() {
         int[] w = new int[WN * WN];
@@ -59,17 +60,13 @@ public class HoloScreen extends Screen {
     private final List<Panel> panels = new ArrayList<>();
     private final long openedAt = Util.getMeasuringTimeMs();
     private float fade = 1f;
-    private float sc = 1f;
-    private int vw, vh;
-    private int accent = 0x00F0FF, accent2 = 0xB04CFF, bgc = 0x0A1020, txtC = 0xE8EEF8;
-    private float bgA = 0.88f;
+    private int accent = 0x8B5CF6, accent2 = 0xC084FC, bgc = 0x0B0B11, txtC = 0xECEAF5;
+    private float bgA = 0.94f;
     private boolean grad;
     private String filter = "";
-    private boolean searchFocus, placed;
-    private Panel dragPanel;
+    private boolean searchFocus;
     private ColorPopup popup;
     private HoloConfig.ColorSetting justClosed;
-    private int dragDx, dragDy;
     private Setting dragging;
     private long closeStart = -1, lastFrame;
     private static String pendingStatus;
@@ -396,7 +393,6 @@ public class HoloScreen extends Screen {
         look.s.add(new SliderSet("Przezroczystość tła", () -> (c.guiBgAlpha - 0.2f) / 0.8f, v -> c.guiBgAlpha = 0.2f + v * 0.8f,
                 null, v -> (int) ((0.2f + v * 0.8f) * 100) + "%"));
         colorRow(look, "Kolor napisu", c.textColor, NEUTRALS, null, true);
-        look.s.add(new ToggleSet("Efekt hologramu", () -> c.hologramFx, v -> c.hologramFx = v));
         cl.mods.add(look);
 
         Module blur = new Module("Rozmycie klienta", null, null);
@@ -474,106 +470,242 @@ public class HoloScreen extends Screen {
     }
 
     // =====================================================================
-    //  Rysowanie
+    //  Opisy modułów (jedna linijka pod nazwą)
     // =====================================================================
+    private static final java.util.Map<String, String> DESC = java.util.Map.ofEntries(
+            java.util.Map.entry("Hitbox Customizer", "Styl i kolor hitboxów (F3+B)"),
+            java.util.Map.entry("Target Effect", "Efekt wokół gracza, którego bijesz"),
+            java.util.Map.entry("Hit Color", "Kolor mignięcia trafionego celu"),
+            java.util.Map.entry("Kill Effect", "Duch, piorun albo Kosiarz po zabójstwie"),
+            java.util.Map.entry("Damage Numbers", "Liczby obrażeń nad trafionym"),
+            java.util.Map.entry("Totem POP", "Własny dźwięk zbicia totemu"),
+            java.util.Map.entry("Swing Animations", "Pozycja i rozmiar ręki oraz broni"),
+            java.util.Map.entry("Hurt Cam", "Kamera bez trzęsienia przy obrażeniach"),
+            java.util.Map.entry("Knife", "Nóż z CS2 zamiast miecza w ręce"),
+            java.util.Map.entry("Hit Sound", "Dźwięk przy trafieniu"),
+            java.util.Map.entry("Kill Sound", "Dźwięk przy zabójstwie"),
+            java.util.Map.entry("Click Sound", "Dźwięk kliknięcia myszy"),
+            java.util.Map.entry("Custom Sky", "Własne kolory nieba i horyzontu"),
+            java.util.Map.entry("Halo", "Aureola nad głową"),
+            java.util.Map.entry("Aspect Ratio", "Rozciągnięty obraz, np. 4:3"),
+            java.util.Map.entry("Jump Circles", "Kręgi pod nogami przy skoku"),
+            java.util.Map.entry("World Particles", "Spadające drobinki wokół Ciebie"),
+            java.util.Map.entry("FullBright", "Jasność w jaskiniach i nocą"),
+            java.util.Map.entry("Jakość", "Low, Medium, High, Ultra i koszt efektów"),
+            java.util.Map.entry("Bloom", "Poświata jasnych świateł"),
+            java.util.Map.entry("Atmosfera", "Mgła, złota godzina, chłodna noc"),
+            java.util.Map.entry("Promienie słońca", "Smugi światła przez chmury"),
+            java.util.Map.entry("Obraz", "Winieta i wyostrzenie"),
+            java.util.Map.entry("Color Saturation", "Nasycenie, kontrast, jasność, ciepło"),
+            java.util.Map.entry("Motion Blur", "Rozmycie przy ruchu kamery"),
+            java.util.Map.entry("Watermark", "Logo z FPS i pingiem"),
+            java.util.Map.entry("Koordynaty", "Twoja pozycja w świecie"),
+            java.util.Map.entry("TargetHUD", "Informacje o przeciwniku"),
+            java.util.Map.entry("Cooldowns", "Odliczanie perły i innych przedmiotów"),
+            java.util.Map.entry("Potions", "Aktywne efekty mikstur"),
+            java.util.Map.entry("NameTag", "Własny napis z ikonką nad głową"),
+            java.util.Map.entry("Armor Status", "Wytrzymałość zbroi i broni"),
+            java.util.Map.entry("Akcent GUI", "Kolory i przezroczystość menu"),
+            java.util.Map.entry("Rozmycie klienta", "Rozmycie gry za menu"),
+            java.util.Map.entry("Kosa Nametag", "Neonowe K przy nicku"),
+            java.util.Map.entry("Spotify", "Aktualny utwór i sterowanie"),
+            java.util.Map.entry("YT Music", "Utwór z YouTube Music"));
+
+    // =====================================================================
+    //  Ikony (piksele 9x9, rysowane kolorem akcentu)
+    // =====================================================================
+    private static final String[][] ICONS = {
+            {"........#", ".......##", "......##.", ".#...##..", "..#.##...", "...##....", "..#.#....", ".#...#...", "#........"},  // PVP
+            {".........", "..#......", "..##.....", "..###....", "..####...", "..###....", "..##.....", "..#......", "........."},  // Animations
+            {"....#....", "...##..#.", "####.#..#", "#..#..#.#", "#..#..#.#", "#..#..#.#", "####.#..#", "...##..#.", "....#...."},  // Sounds
+            {"..#####..", ".#..#..#.", "#..#.#..#", "#########", "#..#.#..#", "#########", "#..#.#..#", ".#..#..#.", "..#####.."},  // World
+            {"....#....", ".#.....#.", "...###...", "..#####..", "#.#####.#", "..#####..", "...###...", ".#.....#.", "....#...."},  // Graphics
+            {"#########", "#...#...#", "#...#...#", "#...#####", "#...#...#", "#####...#", "#.......#", "#.......#", "#########"},  // HUD
+            {"...#.#...", ".#.###.#.", "..#...#..", "##.....##", ".#..#..#.", "##.....##", "..#...#..", ".#.###.#.", "...#.#..."}}; // Client
+    private static final String[] ICON_SEARCH = {".###.....", "#...#....", "#...#....", "#...#....", ".###.#...", ".....##..", "......##.", ".......#.", "........."};
+    private static final String[] ICON_FOLDER = {".........", "###......", "#..####..", "#......#.", "#......#.", "#......#.", "#......#.", "########.", "........."};
+    private static final String[] ICON_LAYOUT = {".........", "####.###.", "#..#.#.#.", "####.###.", ".........", "####.###.", "#..#.#.#.", "####.###.", "........."};
+    private static final String[] CHEV_DOWN = {"#...#", ".#.#.", "..#.."};
+    private static final String[] CHEV_RIGHT = {"#..", ".#.", "..#", ".#.", "#.."};
+
+    private static String[] iconFor(String title) {
+        return switch (title) {
+            case "PVP" -> ICONS[0];
+            case "Animations" -> ICONS[1];
+            case "Sounds" -> ICONS[2];
+            case "World" -> ICONS[3];
+            case "Graphics" -> ICONS[4];
+            case "HUD" -> ICONS[5];
+            default -> ICONS[6];
+        };
+    }
+
+    private void icon(DrawContext c, String[] px, int x, int y, int argb) {
+        for (int j = 0; j < px.length; j++) {
+            String row = px[j];
+            int run = -1;
+            for (int i = 0; i <= row.length(); i++) {
+                boolean on = i < row.length() && row.charAt(i) == '#';
+                if (on && run < 0) run = i;
+                if (!on && run >= 0) { c.fill(x + run, y + j, x + i, y + j + 1, argb); run = -1; }
+            }
+        }
+    }
+
+    // =====================================================================
+    //  Paleta i proste kształty
+    // =====================================================================
+    private static final int C_WIN = 0x0B0B11, C_SIDE = 0x08080D, C_CARD = 0x13131B, C_CARD_HI = 0x191924,
+            C_INNER = 0x0E0E15, C_LINE = 0x23232F, C_TRACK = 0x262633, C_MUTED = 0x8B88A3, C_FIELD = 0x101018;
+
     private int argb(int rgb, float a) {
         return (((int) (MathHelper.clamp(a * fade, 0f, 1f) * 255)) << 24) | (rgb & 0xFFFFFF);
     }
 
     private static int mix(int a, int b, float t) { return Gfx.mix(a, b, t); }
 
-    private static int inset(int r, int i) {
-        double dy = r - i - 0.5;
-        return (int) Math.ceil(r - Math.sqrt(Math.max(0, r * r - dy * dy)));
+    private void rrect(DrawContext c, int x, int y, int w, int h, int r, int argbCol) {
+        Gfx.rrect(c, x, y, w, h, r, argbCol);
     }
 
-    /** Zaokrąglony prostokąt z gradientem (pionowym albo poziomym) c1 -> c2 (ARGB). */
-    private void box(DrawContext c, int x, int y, int w, int h, int r, int c1, int c2,
-                     boolean horiz, boolean top, boolean bottom) {
-        if (w <= 0 || h <= 0) return;
-        r = Math.min(r, Math.min(w, h) / 2);
-        if (horiz) {
-            for (int i = 0; i < w; i++) {
-                int col = Gfx.lerpArgb(c1, c2, w <= 1 ? 0f : i / (float) (w - 1));
-                int yt = 0, yb = 0;
-                if (r > 0) {
-                    int e = i < r ? i : (i >= w - r ? w - 1 - i : -1);
-                    if (e >= 0) { int in = inset(r, e); if (top) yt = in; if (bottom) yb = in; }
-                }
-                c.fill(x + i, y + yt, x + i + 1, y + h - yb, col);
-            }
-        } else {
-            for (int j = 0; j < h; j++) {
-                int col = Gfx.lerpArgb(c1, c2, h <= 1 ? 0f : j / (float) (h - 1));
-                int in = 0;
-                if (r > 0) {
-                    if (top && j < r) in = inset(r, j);
-                    else if (bottom && j >= h - r) in = inset(r, h - 1 - j);
-                }
-                c.fill(x + in, y + j, x + w - in, y + j + 1, col);
-            }
-        }
-    }
-
-    private void rrect(DrawContext c, int x, int y, int w, int h, int r, int color, boolean top, boolean bottom) {
-        box(c, x, y, w, h, r, color, color, false, top, bottom);
+    /** Ramka 1 px o zaokrąglonych rogach (obrys pod spodem + wypełnienie). */
+    private void panel(DrawContext c, int x, int y, int w, int h, int r, int fill, int border) {
+        Gfx.rrect(c, x - 1, y - 1, w + 2, h + 2, r + 1, border);
+        Gfx.rrect(c, x, y, w, h, r, fill);
     }
 
     private void txt(DrawContext c, String s, int x, int y, int rgb, float a) {
         Gfx.text(c, textRenderer, s, x, y, argb(rgb, a), false);
     }
 
-    private void toggle(DrawContext c, int x, int y, int w, int h, boolean on) {
-        if (on) box(c, x, y, w, h, h / 2, argb(accent, 1f), argb(grad ? accent2 : accent, 1f), true, true, true);
-        else rrect(c, x, y, w, h, h / 2, argb(0x3A4256, 1f), true, true);
-        int k = h - 4;
-        int kx = on ? x + w - k - 2 : x + 2;
-        rrect(c, kx, y + 2, k, k, k / 2, argb(0xFFFFFF, 1f), true, true);
+    private int accentLight() { return mix(accent, 0xFFFFFF, 0.45f); }
+
+    /** Wypełnienie akcentem: jednolite albo (gdy włączony gradient) poziome przejście. */
+    private void accentFill(DrawContext c, int x, int y, int w, int h, int r, float a) {
+        if (grad) Gfx.rboxH(c, x, y, w, h, r, argb(accent, a), argb(accent2, a));
+        else rrect(c, x, y, w, h, r, argb(accent, a));
     }
 
-    private boolean matches(Module m) {
-        return filter.isEmpty() || m.name.toLowerCase().contains(filter.toLowerCase());
+    // animacje: wartości 0..1 przypięte do obiektów (przełączniki, podświetlenia)
+    private final java.util.IdentityHashMap<Object, float[]> anims = new java.util.IdentityHashMap<>();
+    private float frameDt = 0.016f;
+
+    private float anim(Object key, float target, float speed) {
+        float[] v = anims.computeIfAbsent(key, k -> new float[]{target});
+        v[0] += (target - v[0]) * Math.min(1f, frameDt * speed);
+        if (Math.abs(target - v[0]) < 0.002f) v[0] = target;
+        return v[0];
     }
 
-    private void layout(Panel p, float dt) {
-        int cy = p.y + HEAD + 3;
-        for (Module m : p.mods) {
-            m.panel = p;
-            m.visible = matches(m);
-            if (!m.visible) { for (Setting st : m.s) st.visible = false; continue; }
-            m.rowY = cy;
-            cy += ROW;
-            int full = 4;
-            for (Setting st : m.s) full += st.h() + 2;
-            float target = m.open ? full : 0f;
+    private static float ease(float t) { t = MathHelper.clamp(t, 0f, 1f); return 1f - (1f - t) * (1f - t) * (1f - t); }
+
+    /** Przełącznik 20x10 z płynnie przesuwaną gałką. */
+    private void toggle(DrawContext c, Object key, int x, int y, boolean on) {
+        float t = anim(key, on ? 1f : 0f, 16f);
+        int w = 20, h = 10;
+        rrect(c, x, y, w, h, 5, argb(mix(C_TRACK, 0x000000, 0.1f), 1f));
+        if (t > 0.01f) {
+            if (grad) Gfx.rboxH(c, x, y, w, h, 5, argb(accent, t), argb(accent2, t));
+            else rrect(c, x, y, w, h, 5, argb(accent, t));
+        }
+        int kx = x + 1 + Math.round(t * (w - h));
+        Gfx.circle(c, kx + 4, y + 5, 4, argb(mix(0xB8B5C8, 0xFFFFFF, t), 1f));
+    }
+
+    // =====================================================================
+    //  Układ okna
+    // =====================================================================
+    private static final int ROWH = 30, PAD = 10;
+    private int wx, wy, ww, wh, sbw, lx, ly, lw, lh;      // okno, pasek boczny, obszar listy
+    private static int lastCat = 4;                        // zapamiętana kategoria (domyślnie Graphics)
+    private int cat = lastCat;
+    private float scroll, scrollTarget, contentH, catSwitchAt = -1, selY = -1;
+    private long catChangedAt;
+    private boolean twoCols;
+
+    private void computeLayout(float slide) {
+        ww = Math.min(width - 8, MathHelper.clamp(width - 24, 360, 640));
+        wh = Math.min(height - 8, MathHelper.clamp(height - 24, 230, 380));
+        wx = (width - ww) / 2;
+        wy = (height - wh) / 2 + Math.round(slide);
+        sbw = ww >= 520 ? 128 : 104;
+        lx = wx + sbw + PAD;
+        lw = ww - sbw - PAD * 2;
+        ly = wy + 44;
+        lh = wh - 44 - 22;
+        twoCols = lw >= 330;
+    }
+
+    /** Wysokość pozycji kategorii: mniejsza w niskim oknie, żeby zmieściły się przyciski na dole. */
+    private int catH() { return MathHelper.clamp((wh - 42 - 84) / Math.max(1, panels.size()) - 2, 14, 22); }
+
+    private List<Module> visibleModules() {
+        List<Module> out = new ArrayList<>();
+        if (!filter.isEmpty()) {
+            String f = filter.toLowerCase();
+            for (Panel p : panels) for (Module m : p.mods) {
+                m.panel = p;
+                if (m.name.toLowerCase().contains(f) || DESC.getOrDefault(m.name, "").toLowerCase().contains(f)) out.add(m);
+            }
+        } else {
+            Panel p = panels.get(MathHelper.clamp(cat, 0, panels.size() - 1));
+            for (Module m : p.mods) { m.panel = p; out.add(m); }
+        }
+        return out;
+    }
+
+    /** Ustawia pozycje kart i ustawień (w kolumnach) dla bieżącej klatki. */
+    private void layoutList(List<Module> mods, float dt, int offX) {
+        for (Panel p : panels) for (Module m : p.mods) { m.visible = false; for (Setting st : m.s) st.visible = false; }
+        int y = ly + 4 - Math.round(scroll);
+        int cardX = lx + offX, cardW = lw - 6;
+        int innerW = cardW - 20;
+        int colGap = 12;
+        int colW = twoCols ? (innerW - colGap) / 2 : innerW;
+        for (Module m : mods) {
+            m.visible = true;
+            m.rowY = y;
+            m.cardX = cardX;
+            m.cardW = cardW;
+            // ustawienia: opisy na całą szerokość u góry, reszta w jednej albo dwóch kolumnach
+            List<Setting> full = new ArrayList<>(), cols = new ArrayList<>();
+            for (Setting st : m.s) (st instanceof InfoSet || st instanceof LiveInfoSet ? full : cols).add(st);
+            int fy = 8;
+            for (Setting st : full) { st.lx = 10; st.ly = fy; st.w = innerW; fy += st.h() + 3; }
+            if (!full.isEmpty()) fy += 4;
+            int total = 0;
+            for (Setting st : cols) total += st.h() + 5;
+            int half = total / 2, acc = 0, cy0 = fy, cy1 = fy;
+            boolean right = false;
+            for (Setting st : cols) {
+                int sh = st.h() + 5;
+                if (twoCols && !right && acc > 0 && acc + sh / 2 > half) right = true;
+                if (right) { st.lx = 10 + colW + colGap; st.ly = cy1; cy1 += sh; }
+                else { st.lx = 10; st.ly = cy0; cy0 += sh; }
+                st.w = colW;
+                acc += sh;
+            }
+            int full_h = Math.max(cy0, cy1) + 4;
+            float target = m.open && !m.s.isEmpty() ? full_h : 0f;
             m.animH += (target - m.animH) * Math.min(1f, dt * 14f);
             if (Math.abs(target - m.animH) < 0.6f) m.animH = target;
-            int ah = (int) m.animH;
-            int sy = cy + 2;
+            int ah = Math.round(m.animH);
+            int top = y + ROWH;
             for (Setting st : m.s) {
-                st.x = p.x + 8; st.y = sy; st.w = PW - 16;
-                st.visible = ah > 0 && st.y + st.h() <= cy + ah - 2;
-                sy += st.h() + 2;
+                st.x = cardX + st.lx;
+                st.y = top + st.ly;
+                st.visible = ah > 0 && st.ly + st.h() <= ah - 2
+                        && st.y + st.h() > ly && st.y < ly + lh;
             }
-            cy += ah;
-            m.endY = cy;
+            m.endY = top + ah;
+            y = m.endY + 6;
         }
-        p.h = cy + 3 - p.y;
+        contentH = y + Math.round(scroll) - ly;
     }
 
     @Override
     protected void init() {
-        int total = panels.size() * PW + (panels.size() - 1) * GAP;
-        sc = MathHelper.clamp((width - 16f) / total, 0.5f, 1f);
-        vw = (int) (width / sc);
-        vh = (int) (height / sc);
-        if (placed) return;
-        placed = true;
-        int x = Math.max(8, (vw - total) / 2);
-        int ord = 0;
-        boolean overlap = x + total > vw - 176;   // panele zachodziłyby pod pole Config
-        int y0 = overlap ? 74 : 52;
-        for (Panel p : panels) { p.x = x; p.y = y0; p.homeY = y0; p.order = ord++; x += PW + GAP; }
+        computeLayout(0);
     }
 
     @Override
@@ -581,8 +713,11 @@ public class HoloScreen extends Screen {
         if (closeStart < 0) closeStart = Util.getMeasuringTimeMs();
     }
 
+    // =====================================================================
+    //  Rysowanie
+    // =====================================================================
     @Override
-    public void render(DrawContext c, int rawMx, int rawMy, float delta) {
+    public void render(DrawContext c, int mx, int my, float delta) {
         long now = Util.getMeasuringTimeMs();
         HoloConfig cfg = HoloConfig.get();
         accent = cfg.guiColor.rgb();
@@ -594,158 +729,236 @@ public class HoloScreen extends Screen {
 
         float dt = lastFrame == 0 ? 0.016f : Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
+        frameDt = dt;
 
         float closeF = 1f;
         if (closeStart >= 0) {
-            float ct = (now - closeStart) / 180f;
+            float ct = (now - closeStart) / 150f;
             if (ct >= 1f) { if (client != null) client.setScreen(null); return; }
             closeF = 1f - ct;
         }
-        float flick = 1f;
-        if (cfg.hologramFx) {
-            flick = 0.96f + 0.04f * (float) Math.sin(now / 130.0);
-            if ((now / 90) % 53 == 0) flick *= 0.85f;
+        float intro = ease((now - openedAt) / 240f);
+        fade = intro * closeF;
+
+        PostFx.blurBackground(c, cfg.clientBlur * intro * closeF);
+        c.fill(0, 0, width, height, ((int) (0x70 * intro * closeF)) << 24);
+
+        computeLayout((1f - intro) * 10f + (1f - closeF) * 6f);
+
+        // okno
+        int winBg = mix(C_WIN, bgc, 0.25f);
+        Gfx.rrect(c, wx - 1, wy - 1, ww + 2, wh + 2, 11, argb(0xFFFFFF, 0.07f));
+        Gfx.rrect(c, wx, wy, ww, wh, 10, argb(winBg, bgA));
+        // pasek boczny
+        Gfx.rrect(c, wx, wy, sbw, wh, 10, argb(mix(C_SIDE, bgc, 0.2f), Math.min(1f, bgA + 0.04f)));
+        c.fill(wx + sbw - 1, wy + 10, wx + sbw, wy + wh - 10, argb(C_LINE, 1f));
+
+        drawSidebar(c, mx, my, now, dt);
+        drawHeader(c, mx, my, now);
+
+        // lista modułów (przycięta do obszaru)
+        List<Module> mods = visibleModules();
+        float ct = ease((now - catChangedAt) / 200f);
+        int offX = Math.round((1f - ct) * 10f);
+        float maxScroll = Math.max(0f, contentH - lh + 6);
+        scrollTarget = MathHelper.clamp(scrollTarget, 0f, maxScroll);
+        scroll += (scrollTarget - scroll) * Math.min(1f, dt * 16f);
+        layoutList(mods, dt, offX);
+        maxScroll = Math.max(0f, contentH - lh + 6);
+        if (scrollTarget > maxScroll) scrollTarget = maxScroll;
+
+        float listFade = fade;
+        fade = listFade * ct;
+        c.enableScissor(lx - 2, ly, lx + lw + 2, ly + lh);
+        if (mods.isEmpty()) {
+            String e = "Brak modułów pasujących do \"" + filter + "\"";
+            txt(c, e, lx + (lw - textRenderer.getWidth(e)) / 2, ly + 30, C_MUTED, 1f);
         }
-        float intro = Math.min(1f, (now - openedAt) / 260f);
-        float introE = 1f - (1f - intro) * (1f - intro) * (1f - intro);
-
-        PostFx.blurBackground(c, cfg.clientBlur * intro * closeF);   // Rozmycie klienta
-        c.fill(0, 0, width, height, ((int) (0x66 * intro * closeF)) << 24);
-
-        c.getMatrices().push();
-        c.getMatrices().scale(sc, sc, 1f);
-        int mx = (int) (rawMx / sc), my = (int) (rawMy / sc);
-
-        fade = flick * introE * closeF;
-
-        // tytuł
-        c.getMatrices().push();
-        c.getMatrices().scale(2f, 2f, 1f);
-        int ta = (int) (MathHelper.clamp(fade, 0f, 1f) * 255);
-        if (cfg.guiGradientText && grad) Gfx.gradientText(c, textRenderer, "Kosa", 12, 8, accent, accent2, ta, false);
-        else Gfx.text(c, textRenderer, "Kosa", 12, 8, (ta << 24) | txtC, false);
-        c.getMatrices().pop();
-        txt(c, "VISUALS", 24 + textRenderer.getWidth("Kosa") * 2 + 6, 14, accent, 0.9f);
-
-        // wyszukiwarka
-        int sx = vw - 216;
-        rrect(c, sx, 18, 150, 18, 5, argb(bgc, 0.85f), true, true);
-        c.drawBorder(sx, 18, 150, 18, argb(accent, searchFocus ? 0.8f : 0.25f));
-        String shown = filter.isEmpty() && !searchFocus ? "Szukaj..." : filter + (searchFocus && (now / 500) % 2 == 0 ? "_" : "");
-        txt(c, shown, sx + 8, 24, filter.isEmpty() ? GRAY : txtC, 1f);
-
-        // przycisk Configi pod wyszukiwarką (otwiera okno z profilami)
-        boolean hovCfg = mx >= sx && mx < sx + 150 && my >= 42 && my < 64;
-        rrect(c, sx, 42, 150, 22, 6, argb(bgc, 0.85f), true, true);
-        c.drawBorder(sx, 42, 150, 22, argb(accent, hovCfg ? 0.8f : 0.25f));
-        rrect(c, sx + 3, 45, 144, 16, 4, argb(accent, hovCfg ? 0.42f : 0.22f), true, true);
-        String cfgLabel = "Configi (" + Profiles.count() + ")";
-        txt(c, cfgLabel, sx + (150 - textRenderer.getWidth(cfgLabel)) / 2, 49, txtC, 1f);
-
-        // przycisk konta w prawym górnym rogu
-        {
-            int ax = vw - 60, ay = 18;
-            boolean hovAcc = mx >= ax && mx < ax + 40 && my >= ay && my < ay + 46;
-            rrect(c, ax, ay, 40, 46, 7, argb(bgc, 0.85f), true, true);
-            c.drawBorder(ax, ay, 40, 46, argb(Accounts.isOwner() ? 0xFFC83D : accent, hovAcc ? 0.85f : 0.3f));
-            if (client != null && client.player != null && fade > 0.3f) {
-                net.minecraft.client.gui.PlayerSkinDrawer.draw(c, client.player.getSkinTextures(), ax + 10, ay + 6, 20);
-            } else {
-                rrect(c, ax + 10, ay + 6, 20, 20, 4, argb(accent, 0.4f), true, true);
-            }
-            String al = Accounts.has() ? textRenderer.trimToWidth(Accounts.name(), 36) : "Konto";
-            txt(c, al, ax + (40 - textRenderer.getWidth(al)) / 2, ay + 32, Accounts.isOwner() ? 0xFFC83D : txtC, 1f);
+        boolean inList = mx >= lx && mx < lx + lw && my >= ly && my < ly + lh && popup == null;
+        for (Module m : mods) {
+            if (m.endY < ly - 4 || m.rowY > ly + lh + 4) continue;
+            drawCard(c, m, inList ? mx : -999, inList ? my : -999);
         }
+        c.disableScissor();
+        fade = listFade;
 
-        if (cfg.hologramFx) {
-            int sy = (int) ((now / 10) % (vh + 40)) - 20;
-            c.fillGradient(0, sy - 14, vw, sy, argb(accent, 0f), argb(accent, 0.07f));
-            c.fill(0, sy, vw, sy + 1, argb(accent, 0.12f));
+        // pasek przewijania
+        if (contentH > lh + 2) {
+            int trackX = lx + lw - 2;
+            float vis = lh / contentH;
+            int kh = Math.max(16, Math.round(lh * vis));
+            int ky = ly + Math.round((lh - kh) * (scroll / Math.max(1f, contentH - lh + 6)));
+            rrect(c, trackX, ly, 2, lh, 1, argb(0xFFFFFF, 0.05f));
+            rrect(c, trackX, ky, 2, kh, 1, argb(accent, 0.7f));
         }
+        // delikatne wygaszenie krawędzi listy przy przewijaniu
+        if (scroll > 1f) c.fillGradient(lx, ly, lx + lw - 4, ly + 8, argb(winBg, bgA), argb(winBg, 0f));
+        if (scroll < maxScroll - 1f) c.fillGradient(lx, ly + lh - 8, lx + lw - 4, ly + lh, argb(winBg, 0f), argb(winBg, bgA));
 
-        // panele: wjeżdżają kolejno (stagger), znikają przy zamykaniu
-        for (Panel p : panels) {
-            float pt = MathHelper.clamp((now - openedAt - p.order * 70L) / 320f, 0f, 1f);
-            float e = 1f - (1f - pt) * (1f - pt) * (1f - pt);
-            fade = flick * e * closeF;
-            c.getMatrices().push();
-            c.getMatrices().translate(0f, (1f - e) * -20f + (1f - closeF) * -12f, 0f);
-            renderPanel(c, p, mx, my, cfg.hologramFx, dt);
-            c.getMatrices().pop();
-        }
+        // stopka
+        String openKey = HoloVisClient.OPEN_MENU.getBoundKeyLocalizedText().getString();
+        String hint = "PPM: ustawienia   •   L: edytor HUD   •   " + openKey + " / ESC: zamknij";
+        hint = textRenderer.trimToWidth(hint, lw);
+        txt(c, hint, lx, wy + wh - 15, C_MUTED, 0.75f);
 
-        fade = flick * closeF;
         if (popup != null) popup.draw(c, mx, my);
         if (now < statusUntil) {
-            int w = textRenderer.getWidth(status) + 20;
-            int x = (vw - w) / 2, y = vh - 34;
-            rrect(c, x, y, w, 20, 6, argb(bgc, 0.92f), true, true);
-            txt(c, status, x + 10, y + 6, txtC, 1f);
+            int w = textRenderer.getWidth(status) + 24;
+            int x = lx + (lw - w) / 2, y = wy + wh - 40;
+            panel(c, x, y, w, 20, 6, argb(C_CARD_HI, 0.98f), argb(accent, 0.5f));
+            txt(c, status, x + 12, y + 6, txtC, 1f);
         }
-        String openKey = HoloVisClient.OPEN_MENU.getBoundKeyLocalizedText().getString();
-        txt(c, openKey + " / ESC - zamknij  |  L - edytor HUD  |  PPM - ustawienia", 10, vh - 14, txtC, 0.6f);
+    }
 
+    private void drawSidebar(DrawContext c, int mx, int my, long now, float dt) {
+        HoloConfig cfg = HoloConfig.get();
+        // logo
+        int lx0 = wx + 14, ly0 = wy + 14;
+        c.getMatrices().push();
+        c.getMatrices().translate(lx0, ly0, 0f);
+        c.getMatrices().scale(1.5f, 1.5f, 1f);
+        int ta = (int) (MathHelper.clamp(fade, 0f, 1f) * 255);
+        if (cfg.guiGradientText && grad) Gfx.gradientText(c, textRenderer, "Kosa", 0, 0, accent, accent2, ta, false);
+        else Gfx.text(c, textRenderer, "Kosa", 0, 0, (ta << 24) | txtC, false);
         c.getMatrices().pop();
+        txt(c, "VISUALS", lx0 + Math.round(textRenderer.getWidth("Kosa") * 1.5f) + 4, ly0 + 4, accentLight(), 0.95f);
+
+        // kategorie
+        int iy = wy + 42, ih = catH();
+        boolean searching = !filter.isEmpty();
+        int target = iy + cat * (ih + 2);
+        if (selY < 0) selY = target;
+        selY += (target - selY) * Math.min(1f, dt * 18f);
+        if (!searching) {
+            int sy = Math.round(selY);
+            rrect(c, wx + 8, sy, sbw - 16, ih, 6, argb(accent, 0.16f));
+            accentFill(c, wx + 8, sy + 5, 2, ih - 10, 1, 1f);
+        }
+        for (int i = 0; i < panels.size(); i++) {
+            Panel p = panels.get(i);
+            int y = iy + i * (ih + 2);
+            boolean hov = mx >= wx + 8 && mx < wx + sbw - 8 && my >= y && my < y + ih && popup == null;
+            boolean sel = !searching && i == cat;
+            float h = anim(p, hov && !sel ? 1f : 0f, 14f);
+            if (h > 0.01f) rrect(c, wx + 8, y, sbw - 16, ih, 6, argb(0xFFFFFF, 0.04f * h));
+            int col = sel ? accentLight() : mix(C_MUTED, txtC, h * 0.7f);
+            icon(c, iconFor(p.title), wx + 18, y + (ih - 9) / 2, argb(sel ? accent : col, 1f));
+            txt(c, p.title, wx + 34, y + (ih - 8) / 2, col, 1f);
+        }
+
+        // dół paska: konto, configi, edytor HUD
+        int by = wy + wh - 76;
+        c.fill(wx + 12, by - 6, wx + sbw - 12, by - 5, argb(C_LINE, 1f));
+        sideButton(c, mx, my, "cfg", ICON_FOLDER, "Configi (" + Profiles.count() + ")", by);
+        sideButton(c, mx, my, "hud", ICON_LAYOUT, "Edytor HUD", by + 20);
+        int ay = by + 42;
+        boolean hovAcc = mx >= wx + 8 && mx < wx + sbw - 8 && my >= ay && my < ay + 26 && popup == null;
+        float ha = anim("acc", hovAcc ? 1f : 0f, 14f);
+        rrect(c, wx + 8, ay, sbw - 16, 26, 6, argb(0xFFFFFF, 0.03f + 0.04f * ha));
+        if (client != null && client.player != null && fade > 0.3f) {
+            net.minecraft.client.gui.PlayerSkinDrawer.draw(c, client.player.getSkinTextures(), wx + 14, ay + 5, 16);
+        } else {
+            rrect(c, wx + 14, ay + 5, 16, 16, 3, argb(accent, 0.4f));
+        }
+        boolean owner = Accounts.isOwner();
+        String name = Accounts.has() ? Accounts.name() : "Zaloguj się";
+        name = textRenderer.trimToWidth(name, sbw - 52);
+        txt(c, name, wx + 36, ay + 4, owner ? 0xFFC83D : txtC, 1f);
+        txt(c, owner ? "Właściciel" : (Accounts.has() ? "Konto" : "Konto KosaVisuals"), wx + 36, ay + 14, C_MUTED, 0.9f);
     }
 
-    private void renderPanel(DrawContext c, Panel p, int mx, int my, boolean fx, float dt) {
-        layout(p, dt);
-        if (dragPanel != p) {   // panel nie może wychodzić poza ekran - przesuwa się w górę razem z rozwijaniem
-            int want = Math.max(6, Math.min(p.homeY, vh - 6 - p.h));
-            if (want != p.y) { p.y = want; layout(p, 0f); }
+    private void sideButton(DrawContext c, int mx, int my, String key, String[] ic, String label, int y) {
+        boolean hov = mx >= wx + 8 && mx < wx + sbw - 8 && my >= y && my < y + 18 && popup == null;
+        float h = anim(key, hov ? 1f : 0f, 14f);
+        if (h > 0.01f) rrect(c, wx + 8, y, sbw - 16, 18, 5, argb(0xFFFFFF, 0.05f * h));
+        int col = mix(C_MUTED, txtC, h);
+        icon(c, ic, wx + 18, y + 5, argb(col, 1f));
+        txt(c, textRenderer.trimToWidth(label, sbw - 44), wx + 34, y + 5, col, 1f);
+    }
+
+    private void drawHeader(DrawContext c, int mx, int my, long now) {
+        int hx = lx, hy = wy + 14;
+        String title = filter.isEmpty() ? panels.get(cat).title : "Wyniki wyszukiwania";
+        c.getMatrices().push();
+        c.getMatrices().translate(hx, hy, 0f);
+        c.getMatrices().scale(1.5f, 1.5f, 1f);
+        Gfx.text(c, textRenderer, title, 0, 0, argb(txtC, 1f), false);
+        c.getMatrices().pop();
+        int n = visibleModules().size();
+        String sub = n + (n == 1 ? " moduł" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? " moduły" : " modułów"));
+        txt(c, sub, hx + Math.round(textRenderer.getWidth(title) * 1.5f) + 8, hy + 4, C_MUTED, 1f);
+
+        // wyszukiwarka
+        int sw = Math.min(150, lw / 2 - 10), sx = lx + lw - sw, sy = wy + 12;
+        boolean hov = mx >= sx && mx < sx + sw && my >= sy && my < sy + 18;
+        float f = anim("search", searchFocus ? 1f : (hov ? 0.5f : 0f), 14f);
+        panel(c, sx, sy, sw, 18, 6, argb(C_FIELD, 1f), argb(mix(C_LINE, accent, f), 1f));
+        icon(c, ICON_SEARCH, sx + 7, sy + 5, argb(searchFocus ? accent : C_MUTED, 1f));
+        String shown = filter.isEmpty() && !searchFocus ? "Szukaj modułu..." : filter;
+        shown = textRenderer.trimToWidth(shown, sw - 30);
+        txt(c, shown, sx + 21, sy + 5, filter.isEmpty() && !searchFocus ? C_MUTED : txtC, 1f);
+        if (searchFocus && (now / 500) % 2 == 0) {
+            int cx = sx + 21 + (filter.isEmpty() ? 0 : textRenderer.getWidth(shown)) + 1;
+            c.fill(cx, sy + 4, cx + 1, sy + 14, argb(accent, 1f));
         }
-        int bodyTop = argb(grad ? mix(bgc, accent, 0.22f) : bgc, bgA);
-        int bodyBot = argb(grad ? mix(bgc, accent2, 0.22f) : bgc, bgA);
-        rrect(c, p.x - 1, p.y - 1, PW + 2, p.h + 2, 9, argb(0xFFFFFF, 0.09f), true, true);
-        box(c, p.x, p.y, PW, p.h, 8, bodyTop, bodyBot, false, true, true);
-        if (grad) box(c, p.x, p.y, PW, HEAD, 8, argb(accent, 0.30f), argb(accent2, 0.30f), true, true, false);
-        else box(c, p.x, p.y, PW, HEAD, 8, argb(0xFFFFFF, 0.05f), argb(0xFFFFFF, 0.05f), true, true, false);
-        c.fill(p.x + 8, p.y + HEAD, p.x + PW - 8, p.y + HEAD + 1, argb(0xFFFFFF, 0.07f));
-        if (fx) {
-            for (int yy = p.y + HEAD + 2; yy < p.y + p.h - 3; yy += 3)
-                c.fill(p.x + 3, yy, p.x + PW - 3, yy + 1, argb(accent, 0.04f));
+    }
+
+    private void drawCard(DrawContext c, Module m, int mx, int my) {
+        int x = m.cardX, y = m.rowY, w = m.cardW, h = m.endY - m.rowY;
+        boolean hasToggle = m.on != null, hasSet = !m.s.isEmpty();
+        boolean on = !hasToggle || m.on.getAsBoolean();
+        boolean hovRow = mx >= x && mx < x + w && my >= y && my < y + ROWH;
+        float hv = anim(m, hovRow ? 1f : 0f, 14f);
+        float op = MathHelper.clamp(m.animH / 12f, 0f, 1f);
+        int fill = mix(mix(C_CARD, bgc, 0.15f), C_CARD_HI, Math.max(hv, op * 0.6f));
+        int border = mix(C_LINE, accent, Math.max(hv * 0.35f, op * 0.45f));
+        panel(c, x, y, w, h, 7, argb(fill, 1f), argb(border, 1f));
+        if (hasToggle && on) accentFill(c, x, y + 8, 2, ROWH - 16, 1, 1f);
+
+        txt(c, m.name, x + 12, y + 6, txtC, hasToggle && !on ? 0.65f : 1f);
+        String d = DESC.get(m.name);
+        if (d != null) {
+            int maxW = w - 12 - (hasToggle ? 34 : 0) - (hasSet ? 18 : 0) - 8;
+            txt(c, textRenderer.trimToWidth(d, maxW), x + 12, y + 17, C_MUTED, 0.95f);
+        }
+        int rx = x + w - 10;
+        if (hasToggle) { rx -= 20; toggle(c, m.on, rx, y + 10, on); rx -= 10; }
+        if (hasSet) {
+            boolean hovChev = mx >= rx - 12 && mx < rx + 4 && my >= y && my < y + ROWH;
+            int col = argb(m.open ? accent : (hovChev ? txtC : C_MUTED), 1f);
+            if (m.open) icon(c, CHEV_DOWN, rx - 7, y + 13, col);
+            else icon(c, CHEV_RIGHT, rx - 5, y + 11, col);
         }
 
-        txt(c, p.title, p.x + 12, p.y + 8, txtC, 1f);
-        int vis = 0;
-        for (Module m : p.mods) if (m.visible) vis++;
-        String cnt = String.valueOf(vis);
-        txt(c, cnt, p.x + PW - 12 - textRenderer.getWidth(cnt), p.y + 8, txtC, 0.6f);
-
-        for (Module m : p.mods) {
-            if (!m.visible) continue;
-            boolean hov = mx >= p.x && mx < p.x + PW && my >= m.rowY && my < m.rowY + ROW;
-            boolean hasToggle = m.on != null;
-            boolean on = !hasToggle || m.on.getAsBoolean();
-            if (hov) rrect(c, p.x + 4, m.rowY, PW - 8, ROW, 5, argb(0xFFFFFF, 0.07f), true, true);
-            if (hasToggle && on) {
-                if (grad) c.fillGradient(p.x + 5, m.rowY + 5, p.x + 7, m.rowY + ROW - 5, argb(accent, 1f), argb(accent2, 1f));
-                else c.fill(p.x + 5, m.rowY + 5, p.x + 7, m.rowY + ROW - 5, argb(accent, 1f));
-            }
-            txt(c, m.name, p.x + 13, m.rowY + 6, txtC, on ? 1f : 0.5f);
-            if (!m.s.isEmpty()) txt(c, m.open ? "v" : ">", p.x + PW - 46, m.rowY + 6, txtC, 0.55f);
-            if (hasToggle) toggle(c, p.x + PW - 32, m.rowY + 5, 22, 10, on);
-
-            if (m.animH >= 1f) {
-                rrect(c, p.x + 4, m.rowY + ROW, PW - 8, m.endY - (m.rowY + ROW), 5, argb(0x000000, 0.22f), true, true);
-                for (Setting st : m.s) if (st.visible) st.draw(c, mx, my);
-            }
+        if (m.animH >= 1f) {
+            int top = y + ROWH;
+            c.fill(x + 10, top, x + w - 10, top + 1, argb(C_LINE, 1f));
+            for (Setting st : m.s) if (st.visible) st.draw(c, mx, my);
         }
     }
 
     // =====================================================================
-    //  Input
+    //  Wejście
     // =====================================================================
-    private void toggleOpen(Panel p, Module m) {
+    private void toggleOpen(Module m) {
         boolean to = !m.open;
-        for (Module o : p.mods) o.open = false;
+        for (Panel p : panels) for (Module o : p.mods) if (o != m) o.open = false;
         m.open = to;
+    }
+
+    private void selectCategory(int i) {
+        if (i == cat && filter.isEmpty()) return;
+        cat = i;
+        lastCat = i;
+        filter = "";
+        searchFocus = false;
+        scroll = scrollTarget = 0f;
+        catChangedAt = Util.getMeasuringTimeMs();
+        popup = null;
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        mx /= sc;
-        my /= sc;
         justClosed = null;
         if (popup != null) {
             if (popup.contains(mx, my)) {
@@ -761,36 +974,34 @@ public class HoloScreen extends Screen {
             justClosed = popup.cs;     // kliknięcie poza okienkiem zamyka je
             popup = null;
         }
-        int sx = vw - 216;
-        if (mx >= vw - 60 && mx < vw - 20 && my >= 18 && my < 64) {
-            if (button == 0) client.setScreen(new AccountScreen());
-            return true;
-        }
-        searchFocus = mx >= sx && mx < sx + 150 && my >= 18 && my < 36;
+        // wyszukiwarka
+        int sw = Math.min(150, lw / 2 - 10), sx = lx + lw - sw, sy = wy + 12;
+        boolean wasFocus = searchFocus;
+        searchFocus = mx >= sx && mx < sx + sw && my >= sy && my < sy + 18;
         if (searchFocus) return true;
-        if (mx >= sx && mx < sx + 150 && my >= 42 && my < 64) {
-            if (button == 0) client.setScreen(new ConfigScreen());
+        if (wasFocus && filter.isEmpty()) selectCategory(cat);
+
+        // pasek boczny
+        if (mx >= wx && mx < wx + sbw && my >= wy && my < wy + wh) {
+            int iy = wy + 42, ih = catH();
+            for (int i = 0; i < panels.size(); i++) {
+                int y = iy + i * (ih + 2);
+                if (my >= y && my < y + ih) { selectCategory(i); return true; }
+            }
+            int by = wy + wh - 76;
+            if (my >= by && my < by + 18) { client.setScreen(new ConfigScreen()); return true; }
+            if (my >= by + 20 && my < by + 38) { client.setScreen(new HudEditScreen(this)); return true; }
+            if (my >= by + 42 && my < by + 68) { client.setScreen(new AccountScreen()); return true; }
             return true;
         }
 
-        for (int i = panels.size() - 1; i >= 0; i--) {
-            Panel p = panels.get(i);
-            if (mx < p.x || mx >= p.x + PW || my < p.y || my >= p.y + p.h) continue;
-            if (my < p.y + HEAD) {
-                if (button == 0) {
-                    popup = null;
-                    dragPanel = p;
-                    dragDx = (int) mx - p.x;
-                    dragDy = (int) my - p.y;
-                    panels.remove(i);
-                    panels.add(p);
-                }
-                return true;
-            }
-            for (Module m : p.mods) {
+        // lista
+        if (mx >= lx && mx < lx + lw && my >= ly && my < ly + lh) {
+            for (Module m : visibleModules()) {
                 if (!m.visible) continue;
-                if (my >= m.rowY && my < m.rowY + ROW) { rowClick(p, m, mx, button); return true; }
-                if (m.open) {
+                if (mx < m.cardX || mx >= m.cardX + m.cardW) continue;
+                if (my >= m.rowY && my < m.rowY + ROWH) { rowClick(m, mx, button); return true; }
+                if (m.open && my >= m.rowY + ROWH && my < m.endY) {
                     for (Setting s : m.s) {
                         if (s.visible && s.hit(mx, my)) {
                             s.click(mx, my, button);
@@ -798,62 +1009,57 @@ public class HoloScreen extends Screen {
                             return true;
                         }
                     }
+                    return true;
                 }
             }
-            return true;
         }
         return true;
     }
 
-    private void rowClick(Panel p, Module m, double mx, int button) {
+    private void rowClick(Module m, double mx, int button) {
         boolean hasToggle = m.on != null, hasSet = !m.s.isEmpty();
-        if (button == 1) { if (hasSet) toggleOpen(p, m); return; }
+        if (button == 1) { if (hasSet) toggleOpen(m); return; }
         if (button != 0) return;
-        int rx = (int) mx - p.x;
-        if (hasToggle && rx >= PW - 36) m.setOn.accept(!m.on.getAsBoolean());
-        else if (hasSet && (rx >= PW - 54 || !hasToggle)) toggleOpen(p, m);
+        int rx = (int) mx - m.cardX;
+        if (hasToggle && rx >= m.cardW - 38) m.setOn.accept(!m.on.getAsBoolean());
+        else if (hasSet) toggleOpen(m);
         else if (hasToggle) m.setOn.accept(!m.on.getAsBoolean());
         HoloConfig.save();
     }
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        mx /= sc;
-        my /= sc;
-        if (dragPanel != null) {
-            dragPanel.x = MathHelper.clamp((int) mx - dragDx, 0, Math.max(0, vw - PW));
-            dragPanel.y = MathHelper.clamp((int) my - dragDy, 0, Math.max(0, vh - HEAD));
-            dragPanel.homeY = dragPanel.y;
-            return true;
-        }
         if (dragging != null) { dragging.drag(mx, my); return true; }
         return false;
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double hAmt, double vAmt) {
-        mx /= sc;
-        my /= sc;
-        for (int i = panels.size() - 1; i >= 0; i--) {
-            for (Module m : panels.get(i).mods) {
-                if (!m.visible || !m.open) continue;
-                for (Setting st : m.s) if (st.visible && st.onScroll(mx, my, vAmt)) return true;
-            }
+        for (Module m : visibleModules()) {
+            if (!m.visible || !m.open) continue;
+            for (Setting st : m.s) if (st.visible && st.onScroll(mx, my, vAmt)) return true;
+        }
+        if (mx >= lx && mx < lx + lw && my >= ly && my < ly + lh) {
+            scrollTarget -= (float) vAmt * 28f;
+            return true;
         }
         return false;
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        if (dragging != null || dragPanel != null) HoloConfig.save();
+        if (dragging != null) HoloConfig.save();
         dragging = null;
-        dragPanel = null;
         return true;
     }
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
-        if (searchFocus && chr >= 32 && filter.length() < 20) { filter += chr; return true; }
+        if (searchFocus && chr >= 32 && filter.length() < 24) {
+            filter += chr;
+            scroll = scrollTarget = 0f;
+            return true;
+        }
         return super.charTyped(chr, modifiers);
     }
 
@@ -862,9 +1068,11 @@ public class HoloScreen extends Screen {
         if (popup != null && key == GLFW.GLFW_KEY_ESCAPE) { popup = null; return true; }
         if (searchFocus) {
             if (key == GLFW.GLFW_KEY_BACKSPACE && !filter.isEmpty()) { filter = filter.substring(0, filter.length() - 1); return true; }
-            if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER) { searchFocus = false; return true; }
+            if (key == GLFW.GLFW_KEY_ESCAPE) { searchFocus = false; filter = ""; return true; }
+            if (key == GLFW.GLFW_KEY_ENTER) { searchFocus = false; return true; }
             return true;
         }
+        if (key == GLFW.GLFW_KEY_F && (mods & GLFW.GLFW_MOD_CONTROL) != 0) { searchFocus = true; return true; }
         if (HoloVisClient.OPEN_MENU.matchesKey(key, scan)) { close(); return true; }
         if (key == GLFW.GLFW_KEY_L) { client.setScreen(new HudEditScreen(this)); return true; }
         return super.keyPressed(key, scan, mods);
@@ -895,13 +1103,22 @@ public class HoloScreen extends Screen {
         statusUntil = Util.getMeasuringTimeMs() + 3500;
     }
 
+    /** Wybór kategorii z zewnątrz (np. test zrzutów ekranu). */
+    public void showCategory(String title) {
+        for (int i = 0; i < panels.size(); i++) if (panels.get(i).title.equalsIgnoreCase(title)) { selectCategory(i); return; }
+    }
+
+    /** Rozwija moduł o danej nazwie (np. test zrzutów ekranu). */
+    public void openModule(String name) {
+        for (Panel p : panels) for (Module m : p.mods) if (m.name.equalsIgnoreCase(name)) { m.open = true; m.animH = 0; }
+    }
+
     // =====================================================================
     //  Struktury
     // =====================================================================
     private class Panel {
         final String title;
         final List<Module> mods = new ArrayList<>();
-        int x, y, h, order, homeY;
         Panel(String t) { title = t; }
     }
 
@@ -913,13 +1130,13 @@ public class HoloScreen extends Screen {
         HoloConfig.SoundSetting ss;
         boolean open, visible = true;
         float animH;
-        int rowY, endY;
+        int rowY, endY, cardX, cardW;
         Panel panel;
         Module(String n, BooleanSupplier on, Consumer<Boolean> setOn) { name = n; this.on = on; this.setOn = setOn; }
     }
 
     private abstract class Setting {
-        int x, y, w;
+        int x, y, w, lx, ly;
         boolean visible = true;
         boolean onScroll(double mx, double my, double amount) { return false; }
         abstract int h();
@@ -931,42 +1148,39 @@ public class HoloScreen extends Screen {
         boolean hover(int mx, int my) { return hit(mx, my); }
     }
 
-    /** Tekst etykiety: kolor napisu z lekką przezroczystością (czytelny na każdym tle). */
-    private void mtxt(DrawContext c, String s, int x, int y) { txt(c, s, x, y, txtC, 0.72f); }
-
-    private int accentLight() { return mix(accent, 0xFFFFFF, 0.55f); }
-
     private class ColorRow extends Setting {
         final Module mod; final String label; final HoloConfig.ColorSetting cs; final int[] pal;
         final Runnable ch; final boolean rainbow;
         ColorRow(Module m, String l, HoloConfig.ColorSetting cs, int[] pal, Runnable ch, boolean rainbow) {
             mod = m; label = l; this.cs = cs; this.pal = pal; this.ch = ch; this.rainbow = rainbow;
         }
-        int h() { return 17; }
+        int h() { return 18; }
         void draw(DrawContext c, int mx, int my) {
             boolean active = popup != null && popup.cs == cs;
-            rrect(c, x - 2, y, w + 4, 16, 4, argb(accent, active ? 0.30f : (hover(mx, my) ? 0.22f : 0.12f)), true, true);
-            txt(c, label, x + 4, y + 4, txtC, 0.95f);
-            Gfx.circle(c, x + w - 14, y + 8, 6, argb(0xFFFFFF, 0.85f));
-            Gfx.circle(c, x + w - 14, y + 8, 5, argb(cs.rgb(), 1f));
-            txt(c, ">", x + w - 4, y + 4, txtC, 0.6f);
+            float hv = anim(this, hover(mx, my) || active ? 1f : 0f, 14f);
+            if (hv > 0.01f) rrect(c, x - 3, y, w + 6, 18, 5, argb(0xFFFFFF, 0.04f * hv));
+            txt(c, label, x, y + 5, txtC, 0.9f);
+            int cx = x + w - 9, cy = y + 9;
+            Gfx.circle(c, cx, cy, 6, argb(active ? accent : 0x3A3A4A, 1f));
+            Gfx.circle(c, cx, cy, 5, argb(cs.rgb(), 1f));
+            String hex = String.format("#%06X", cs.rgb() & 0xFFFFFF);
+            txt(c, hex, cx - 10 - textRenderer.getWidth(hex), y + 5, C_MUTED, 0.9f);
         }
         boolean click(double mx, double my, int b) {
             if (justClosed == cs) { justClosed = null; return true; }
             if (popup != null && popup.cs == cs) { popup = null; return true; }
             popup = new ColorPopup(label, cs, pal, ch, rainbow);
-            Panel p = mod.panel;
-            int px = p.x + PW + 6;
-            if (px + ColorPopup.W > vw - 4) px = p.x - ColorPopup.W - 6;
+            int px = x + w + 12;
+            if (px + ColorPopup.W > wx + ww - 6) px = x - ColorPopup.W - 12;
             popup.x = Math.max(4, px);
-            popup.y = y - 4;
+            popup.y = y - 6;
             return true;
         }
     }
 
     /** Okienko wyboru koloru: kółko (odcień + nasycenie), paleta, suwaki, opcjonalnie tęcza. */
     private class ColorPopup {
-        static final int W = 154;
+        static final int W = 160;
         final String title; final HoloConfig.ColorSetting cs;
         final List<Setting> items = new ArrayList<>();
         int x, y, h = 100;
@@ -982,18 +1196,18 @@ public class HoloScreen extends Screen {
         }
         boolean contains(double mx, double my) { return mx >= x && mx < x + W && my >= y && my < y + h; }
         void draw(DrawContext c, int mx, int my) {
-            int sy = 24;
-            for (Setting st : items) sy += st.h() + 3;
-            h = sy + 3;
-            y = Math.max(6, Math.min(y, vh - 6 - h));
-            rrect(c, x - 1, y - 1, W + 2, h + 2, 9, argb(0xFFFFFF, 0.12f), true, true);
-            rrect(c, x, y, W, h, 8, argb(mix(bgc, 0x000000, 0.25f), 0.97f), true, true);
-            txt(c, title, x + 10, y + 8, txtC, 1f);
-            sy = y + 24;
+            int sy = 26;
+            for (Setting st : items) sy += st.h() + 4;
+            h = sy + 6;
+            y = Math.max(6, Math.min(y, height - 6 - h));
+            Gfx.rrect(c, x - 2, y - 2, W + 4, h + 4, 11, argb(0x000000, 0.35f));
+            panel(c, x, y, W, h, 9, argb(mix(C_CARD, bgc, 0.15f), 0.99f), argb(mix(C_LINE, accent, 0.5f), 1f));
+            txt(c, title, x + 10, y + 9, txtC, 1f);
+            sy = y + 26;
             for (Setting st : items) {
-                st.x = x + 9; st.y = sy; st.w = W - 18; st.visible = true;
+                st.x = x + 10; st.y = sy; st.w = W - 20; st.visible = true;
                 st.draw(c, mx, my);
-                sy += st.h() + 3;
+                sy += st.h() + 4;
             }
         }
     }
@@ -1001,11 +1215,12 @@ public class HoloScreen extends Screen {
     private class ToggleSet extends Setting {
         final String label; final BooleanSupplier get; final Consumer<Boolean> set;
         ToggleSet(String l, BooleanSupplier g, Consumer<Boolean> s) { label = l; get = g; set = s; }
-        int h() { return 16; }
+        int h() { return 18; }
         void draw(DrawContext c, int mx, int my) {
-            if (hover(mx, my)) c.fill(x - 2, y, x + w + 2, y + 16, argb(accent, 0.10f));
-            txt(c, label, x + 2, y + 4, txtC, 0.95f);
-            toggle(c, x + w - 20, y + 4, 18, 8, get.getAsBoolean());
+            float hv = anim(this, hover(mx, my) ? 1f : 0f, 14f);
+            if (hv > 0.01f) rrect(c, x - 3, y, w + 6, 18, 5, argb(0xFFFFFF, 0.04f * hv));
+            txt(c, textRenderer.trimToWidth(label, w - 28), x, y + 5, txtC, 0.9f);
+            toggle(c, get, x + w - 20, y + 4, get.getAsBoolean());
         }
         boolean click(double mx, double my, int b) { set.accept(!get.getAsBoolean()); HoloConfig.save(); return true; }
     }
@@ -1016,34 +1231,35 @@ public class HoloScreen extends Screen {
         SliderSet(String l, Supplier<Float> g, Consumer<Float> s, DoubleToIntFunction t, Function<Float, String> f) {
             label = l; get = g; set = s; track = t; fmt = f;
         }
-        int h() { return 25; }
+        int h() { return 24; }
         boolean draggable() { return true; }
         void draw(DrawContext c, int mx, int my) {
             float v = MathHelper.clamp(get.get(), 0f, 1f);
-            mtxt(c, label, x + 2, y + 1);
+            boolean act = dragging == this;
+            float hv = anim(this, act ? 1f : (hover(mx, my) ? 0.6f : 0f), 14f);
             String s = fmt.apply(v);
-            txt(c, s, x + w - textRenderer.getWidth(s) - 2, y + 1, txtC, 1f);
-            int ty = y + 14, tw = w - 4, tx = x + 2, th = 6;
+            int sw = textRenderer.getWidth(s);
+            txt(c, textRenderer.trimToWidth(label, w - sw - 8), x, y + 2, txtC, 0.9f);
+            txt(c, s, x + w - sw, y + 2, mix(C_MUTED, accentLight(), 0.4f + 0.6f * hv), 1f);
+            int ty = y + 15, tw = w, tx = x, th = 4;
             int knobCol;
             if (track != null) {
-                Gfx.rboxH(c, tx, ty, tw, th, 3, argb(track.applyAsInt(0), 1f), argb(track.applyAsInt(1), 1f));
+                Gfx.rboxH(c, tx, ty, tw, th, 2, argb(track.applyAsInt(0), 1f), argb(track.applyAsInt(1), 1f));
                 knobCol = track.applyAsInt(v);
             } else {
-                rrect(c, tx, ty, tw, th, 3, argb(0x2A3246, 1f), true, true);
-                int fw = (int) (tw * v);
-                if (fw > 0) {
-                    int w2 = Math.max(th, fw);
-                    Gfx.rboxH(c, tx, ty, w2, th, 3, argb(accent, 1f), argb(grad ? accent2 : accent, 1f));
-                }
+                rrect(c, tx, ty, tw, th, 2, argb(C_TRACK, 1f));
+                int fw = Math.round(tw * v);
+                if (fw > 0) accentFill(c, tx, ty, Math.max(th, fw), th, 2, 1f);
                 knobCol = accent;
             }
-            int kx = tx + (int) (v * tw), ky = ty + th / 2;
-            Gfx.circle(c, kx, ky, 6, argb(0x000000, 0.35f));
-            Gfx.circle(c, kx, ky, 5, argb(0xFFFFFF, 1f));
-            Gfx.circle(c, kx, ky, 3, argb(knobCol, 1f));
+            int kx = tx + Math.round(v * tw), ky = ty + th / 2;
+            int r = 4 + Math.round(hv);
+            if (hv > 0.01f) Gfx.circle(c, kx, ky, r + 3, argb(knobCol, 0.18f * hv));
+            Gfx.circle(c, kx, ky, r, argb(0xFFFFFF, 1f));
+            Gfx.circle(c, kx, ky, r - 2, argb(knobCol, 1f));
         }
         boolean click(double mx, double my, int b) { drag(mx, my); return true; }
-        void drag(double mx, double my) { set.accept(MathHelper.clamp((float) ((mx - (x + 2)) / (w - 4)), 0f, 1f)); }
+        void drag(double mx, double my) { set.accept(MathHelper.clamp((float) ((mx - x) / Math.max(1, w)), 0f, 1f)); }
     }
 
     /** Kółko kolorów: kąt = odcień, odległość od środka = nasycenie. */
@@ -1061,13 +1277,13 @@ public class HoloScreen extends Screen {
         void draw(DrawContext c, int mx, int my) {
             int R = WN * CELL / 2;
             Gfx.circle(c, cx(), cy(), R + 2, argb(0x000000, 0.5f));
-            int wx = cx() - R, wy = cy() - R;
+            int wx0 = cx() - R, wy0 = cy() - R;
             float dimK = 0.3f + 0.7f * cs.b;
             for (int j = 0; j < WN; j++) {
                 for (int i = 0; i < WN; i++) {
                     int rgb = WHEEL[j * WN + i];
                     if (rgb < 0) continue;
-                    int x0 = wx + i * CELL, y0 = wy + j * CELL;
+                    int x0 = wx0 + i * CELL, y0 = wy0 + j * CELL;
                     c.fill(x0, y0, x0 + CELL, y0 + CELL, argb(mix(0x000000, rgb, dimK), 1f));
                 }
             }
@@ -1077,9 +1293,8 @@ public class HoloScreen extends Screen {
             Gfx.circle(c, mkx, mky, 6, argb(0x000000, 0.55f));
             Gfx.circle(c, mkx, mky, 5, argb(0xFFFFFF, 1f));
             Gfx.circle(c, mkx, mky, 3, argb(HoloConfig.hsv(cs.h, cs.s, cs.b), 1f));
-            // podgląd wybranego koloru
-            Gfx.circle(c, x + 10, y + 11, 9, argb(0xFFFFFF, 0.85f));
-            Gfx.circle(c, x + 10, y + 11, 8, argb(cs.rgb(), 1f));
+            Gfx.circle(c, x + 9, y + 10, 8, argb(0x3A3A4A, 1f));
+            Gfx.circle(c, x + 9, y + 10, 7, argb(cs.rgb(), 1f));
         }
         void pick(double mx, double my) {
             double dx = mx - cx(), dy = my - cy();
@@ -1100,19 +1315,23 @@ public class HoloScreen extends Screen {
         final HoloConfig.ColorSetting cs; final int[] pal; final Runnable ch;
         SwatchSet(HoloConfig.ColorSetting cs, int[] pal, Runnable ch) { this.cs = cs; this.pal = pal; this.ch = ch; }
         int h() { return 16; }
+        int step() { return Math.max(12, (w - 6) / Math.max(1, pal.length)); }
         void draw(DrawContext c, int mx, int my) {
+            int st = step();
             for (int i = 0; i < pal.length; i++) {
-                int cx = x + 7 + i * 14, cy = y + 8;
+                int cx = x + 7 + i * st, cy = y + 8;
                 boolean hov = (mx - cx) * (mx - cx) + (my - cy) * (my - cy) <= 36;
-                if (hov) Gfx.circle(c, cx, cy, 7, argb(0xFFFFFF, 0.95f));
-                Gfx.circle(c, cx, cy, 6, argb(0x000000, 0.45f));
+                boolean sel = (cs.rgb() & 0xFFFFFF) == (pal[i] & 0xFFFFFF);
+                if (hov || sel) Gfx.circle(c, cx, cy, 7, argb(sel ? accent : 0xFFFFFF, sel ? 1f : 0.8f));
+                Gfx.circle(c, cx, cy, 6, argb(0x000000, 0.5f));
                 Gfx.circle(c, cx, cy, 5, argb(pal[i], 1f));
             }
         }
         boolean click(double mx, double my, int b) {
-            int i = (int) Math.round((mx - (x + 7)) / 14.0);
+            int st = step();
+            int i = (int) Math.round((mx - (x + 7)) / (double) st);
             if (i >= 0 && i < pal.length) {
-                double cx = x + 7 + i * 14, cy = y + 8;
+                double cx = x + 7 + i * st, cy = y + 8;
                 if ((mx - cx) * (mx - cx) + (my - cy) * (my - cy) <= 49) {
                     cs.set(pal[i]);
                     cs.rainbow = false;
@@ -1125,75 +1344,81 @@ public class HoloScreen extends Screen {
     }
 
     private class ButtonRow extends Setting {
-        final String[] labels; final Runnable[] actions;
-        ButtonRow(String[] l, Runnable[] a) { labels = l; actions = a; }
+        final String[] labels; final Runnable[] actions; final float[] hovA;
+        ButtonRow(String[] l, Runnable[] a) { labels = l; actions = a; hovA = new float[l.length]; }
         int h() { return 18; }
-        int bw() { return (w - 4 * (labels.length - 1)) / labels.length; }
+        int bw() { return (w - 5 * (labels.length - 1)) / labels.length; }
         void draw(DrawContext c, int mx, int my) {
             int bw = bw();
             for (int i = 0; i < labels.length; i++) {
-                int bx = x + i * (bw + 4);
-                boolean hov = mx >= bx && mx < bx + bw && my >= y && my < y + 16;
-                rrect(c, bx, y, bw, 16, 4, argb(accent, hov ? 0.40f : 0.22f), true, true);
-                int tw = textRenderer.getWidth(labels[i]);
-                txt(c, labels[i], bx + (bw - tw) / 2, y + 4, txtC, 1f);
+                int bx = x + i * (bw + 5);
+                boolean hov = mx >= bx && mx < bx + bw && my >= y && my < y + 18;
+                hovA[i] += ((hov ? 1f : 0f) - hovA[i]) * Math.min(1f, frameDt * 16f);
+                float hv = hovA[i];
+                panel(c, bx, y, bw, 18, 5, argb(mix(0x1C1C28, mix(0x1C1C28, accent, 0.35f), hv), 1f),
+                        argb(mix(C_LINE, accent, 0.25f + 0.5f * hv), 1f));
+                String t = textRenderer.trimToWidth(labels[i], bw - 6);
+                int tw = textRenderer.getWidth(t);
+                txt(c, t, bx + (bw - tw) / 2, y + 5, txtC, 1f);
             }
         }
         boolean click(double mx, double my, int b) {
             int bw = bw();
-            int i = (int) ((mx - x) / (bw + 4));
-            if (i >= 0 && i < actions.length && (mx - x) - i * (bw + 4) < bw) actions[i].run();
+            int i = (int) ((mx - x) / (bw + 5));
+            if (i >= 0 && i < actions.length && (mx - x) - i * (bw + 5) < bw) actions[i].run();
             return true;
         }
     }
 
     private class DropdownSet extends Setting {
-        static final int IH = 13, MAXV = 6;
+        static final int IH = 14, MAXV = 6;
         final String label; final Supplier<List<String>> opts; final IntSupplier get; final IntConsumer set;
         boolean open;
         int scroll;
         DropdownSet(String l, Supplier<List<String>> o, IntSupplier g, IntConsumer s) { label = l; opts = o; get = g; set = s; }
         int rows() { return Math.min(MAXV, opts.get().size()); }
-        int h() { return 16 + (open ? rows() * IH + 4 : 0); }
+        int h() { return 18 + (open ? rows() * IH + 6 : 0); }
         void draw(DrawContext c, int mx, int my) {
-            boolean hovHead = mx >= x && mx < x + w && my >= y && my < y + 16;
-            if (hovHead) c.fill(x - 2, y, x + w + 2, y + 16, argb(accent, 0.10f));
-            mtxt(c, label, x + 2, y + 4);
+            boolean hovHead = mx >= x && mx < x + w && my >= y && my < y + 18;
             List<String> o = opts.get();
             int sel = get.getAsInt();
             String cur = sel >= 0 && sel < o.size() ? o.get(sel) : "?";
-            String arrow = open ? "^" : "v";
-            int maxW = w - textRenderer.getWidth(label) - 22;
-            cur = textRenderer.trimToWidth(cur, Math.max(20, maxW));
-            String right = cur + " " + arrow;
-            txt(c, right, x + w - textRenderer.getWidth(right) - 2, y + 4, accentLight(), 1f);
+            int lw0 = Math.min(textRenderer.getWidth(label), w / 2 - 4);
+            txt(c, textRenderer.trimToWidth(label, lw0), x, y + 5, txtC, 0.9f);
+            int fx = x + lw0 + 8, fw = w - lw0 - 8;
+            float hv = anim(this, open ? 1f : (hovHead ? 0.6f : 0f), 14f);
+            panel(c, fx, y, fw, 18, 5, argb(C_FIELD, 1f), argb(mix(C_LINE, accent, hv), 1f));
+            txt(c, textRenderer.trimToWidth(cur, fw - 22), fx + 7, y + 5, open ? accentLight() : txtC, 1f);
+            icon(c, open ? new String[]{"..#..", ".#.#.", "#...#"} : CHEV_DOWN, fx + fw - 12, y + 7, argb(open ? accent : C_MUTED, 1f));
             if (!open) return;
             int n = o.size(), r = rows();
             scroll = MathHelper.clamp(scroll, 0, Math.max(0, n - r));
-            int top = y + 17;
-            rrect(c, x - 2, top - 1, w + 4, r * IH + 4, 3, argb(0x000000, 0.45f), true, true);
+            int top = y + 21;
+            panel(c, fx, top, fw, r * IH + 4, 5, argb(mix(C_FIELD, 0x000000, 0.2f), 1f), argb(C_LINE, 1f));
             for (int i = 0; i < r; i++) {
                 int idx = scroll + i;
-                int iy = top + i * IH;
-                boolean hov = mx >= x && mx < x + w - 6 && my >= iy && my < iy + IH;
-                if (hov) rrect(c, x, iy, w - 6, IH, 3, argb(accent, 0.28f), true, true);
-                String t = textRenderer.trimToWidth(o.get(idx), w - 18);
-                txt(c, t, x + 5, iy + 3, idx == sel ? accentLight() : txtC, 1f);
+                int iy = top + 2 + i * IH;
+                boolean hov = mx >= fx && mx < fx + fw - 6 && my >= iy && my < iy + IH;
+                if (idx == sel) rrect(c, fx + 2, iy, fw - 8, IH, 4, argb(accent, 0.22f));
+                else if (hov) rrect(c, fx + 2, iy, fw - 8, IH, 4, argb(0xFFFFFF, 0.06f));
+                String t = textRenderer.trimToWidth(o.get(idx), fw - 20);
+                txt(c, t, fx + 8, iy + 3, idx == sel ? accentLight() : txtC, 1f);
             }
             if (n > r) {
                 int trackH = r * IH;
                 int knobH = Math.max(8, trackH * r / n);
-                int knobY = top + (trackH - knobH) * scroll / Math.max(1, n - r);
-                c.fill(x + w - 3, top, x + w - 1, top + trackH, argb(0xFFFFFF, 0.08f));
-                c.fill(x + w - 3, knobY, x + w - 1, knobY + knobH, argb(accent, 0.8f));
+                int knobY = top + 2 + (trackH - knobH) * scroll / Math.max(1, n - r);
+                rrect(c, fx + fw - 4, top + 2, 2, trackH, 1, argb(0xFFFFFF, 0.06f));
+                rrect(c, fx + fw - 4, knobY, 2, knobH, 1, argb(accent, 0.8f));
             }
         }
+        int fieldX() { return x + Math.min(textRenderer.getWidth(label), w / 2 - 4) + 8; }
         boolean click(double mx, double my, int b) {
-            if (my < y + 16) { open = !open; return true; }
+            if (my < y + 18) { open = !open; return true; }
             if (!open) return true;
             List<String> o = opts.get();
-            int idx = scroll + (int) ((my - (y + 17)) / IH);
-            if (my >= y + 17 && idx >= 0 && idx < o.size() && idx < scroll + rows()) {
+            int idx = scroll + (int) ((my - (y + 23)) / IH);
+            if (mx >= fieldX() && my >= y + 23 && idx >= 0 && idx < o.size() && idx < scroll + rows()) {
                 set.accept(idx);
                 open = false;
                 HoloConfig.save();
@@ -1211,19 +1436,34 @@ public class HoloScreen extends Screen {
         final Supplier<String> text; final String prefix;
         LiveInfoSet(Supplier<String> t) { this(t, "Teraz"); }
         LiveInfoSet(Supplier<String> t, String prefix) { text = t; this.prefix = prefix; }
-        int h() { return 12; }
+        int h() { return 16; }
         void draw(DrawContext c, int mx, int my) {
-            String t = textRenderer.trimToWidth(prefix + ": " + text.get(), w - 4);
-            txt(c, t, x + 2, y + 2, accentLight(), 1f);
+            String p = prefix + ":";
+            int pw = textRenderer.getWidth(p);
+            rrect(c, x - 3, y, w + 6, 16, 5, argb(accent, 0.10f));
+            txt(c, p, x + 3, y + 4, C_MUTED, 1f);
+            txt(c, textRenderer.trimToWidth(text.get(), w - pw - 12), x + pw + 8, y + 4, accentLight(), 1f);
         }
     }
 
+    /** Opis modułu: linijki łączone w akapit i zawijane do szerokości. */
     private class InfoSet extends Setting {
-        final String[] lines;
-        InfoSet(String... l) { lines = l; }
-        int h() { return lines.length * 10 + 2; }
+        final String text;
+        List<net.minecraft.text.OrderedText> wrapped = List.of();
+        int wrappedW = -1;
+        InfoSet(String... l) { text = String.join(" ", l).replace("  ", " "); }
+        private void wrap() {
+            if (wrappedW == w) return;
+            wrappedW = w;
+            wrapped = textRenderer.wrapLines(net.minecraft.text.StringVisitable.plain(text), Math.max(40, w));
+        }
+        int h() { wrap(); return wrapped.size() * 10; }
         void draw(DrawContext c, int mx, int my) {
-            for (int i = 0; i < lines.length; i++) txt(c, lines[i], x + 2, y + 2 + i * 10, txtC, 0.6f);
+            wrap();
+            int col = argb(C_MUTED, 1f);
+            if ((col >>> 24) < 6) return;
+            for (int i = 0; i < wrapped.size(); i++)
+                c.drawText(textRenderer, wrapped.get(i), x, y + i * 10, col, false);
         }
     }
 }

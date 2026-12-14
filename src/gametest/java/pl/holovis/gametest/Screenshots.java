@@ -1,0 +1,95 @@
+package pl.holovis.gametest;
+
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import pl.holovis.HoloConfig;
+import pl.holovis.gui.HoloScreen;
+
+/**
+ * Zrzuty ekranu z prawdziwego Minecrafta (GitHub Actions, programowy OpenGL):
+ * menu KosaVisuals w kilku kategoriach oraz te same widoki świata z efektami grafiki i bez nich.
+ */
+public class Screenshots implements FabricClientGameTest {
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> {
+            mc.options.getViewDistance().setValue(8);
+            mc.options.getGuiScale().setValue(0);      // auto, jak u większości graczy
+        });
+
+        try (TestSingleplayerContext sp = ctx.worldBuilder()
+                .setUseConsistentSettings(false)
+                .adjustSettings(c -> c.setSeed("kosavisuals"))
+                .create()) {
+            TestServerContext srv = sp.getServer();
+            srv.runCommand("gamemode spectator @a");
+            srv.runCommand("gamerule doDaylightCycle false");
+            srv.runCommand("gamerule doWeatherCycle false");
+            srv.runCommand("weather clear");
+            sp.getClientWorld().waitForChunksRender();
+
+            // scena nocna z lawą, glowstonem i pochodniami (bloom)
+            srv.runCommand("execute positioned 0 0 18 positioned over motion_blocking_no_leaves run fill ~-3 ~-1 ~-3 ~3 ~-1 ~3 lava");
+            srv.runCommand("execute positioned 6 0 14 positioned over motion_blocking_no_leaves run setblock ~ ~ ~ glowstone");
+            srv.runCommand("execute positioned -6 0 14 positioned over motion_blocking_no_leaves run setblock ~ ~ ~ torch");
+            srv.runCommand("execute positioned -3 0 22 positioned over motion_blocking_no_leaves run setblock ~ ~ ~ torch");
+
+            // ---- menu ----
+            look(ctx, srv, "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~30 ~ -90 8");
+            setEffects(ctx, true);
+            menu(ctx, "Graphics", "Atmosfera", "01_menu_graphics");
+            menu(ctx, "PVP", "Hitbox Customizer", "02_menu_pvp");
+            menu(ctx, "HUD", null, "03_menu_hud");
+            menu(ctx, "Client", "Akcent GUI", "04_menu_client");
+            ctx.setScreen(() -> null);
+
+            // ---- świat: bez efektów / z efektami ----
+            scene(ctx, srv, "10_poludnie", "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~30 ~ -90 8");
+            scene(ctx, srv, "20_zachod", "12600", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~30 ~ 90 -4");
+            scene(ctx, srv, "30_wschod", "23400", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~40 ~ -90 6");
+            scene(ctx, srv, "40_noc_lawa", "18000", "execute positioned 0 0 4 positioned over motion_blocking_no_leaves run tp @a ~ ~10 ~ 0 32");
+        }
+    }
+
+    private static void look(ClientGameTestContext ctx, TestServerContext srv, String time, String tp) {
+        srv.runCommand("time set " + time);
+        srv.runCommand(tp);
+        ctx.waitTicks(5);
+    }
+
+    private static void setEffects(ClientGameTestContext ctx, boolean on) {
+        ctx.runOnClient(mc -> {
+            HoloConfig c = HoloConfig.get();
+            c.motionBlur = false;
+            c.bloom = on;
+            c.atmosphere = on;
+            c.godRays = on;
+            c.imageFx = on;
+            c.colorGrade = false;
+        });
+    }
+
+    private static void menu(ClientGameTestContext ctx, String category, String module, String name) {
+        ctx.setScreen(() -> {
+            HoloScreen s = new HoloScreen();
+            s.showCategory(category);
+            if (module != null) s.openModule(module);
+            return s;
+        });
+        ctx.waitTicks(30);
+        ctx.takeScreenshot(name);
+    }
+
+    private static void scene(ClientGameTestContext ctx, TestServerContext srv, String name, String time, String tp) {
+        look(ctx, srv, time, tp);
+        ctx.waitTicks(20);
+        setEffects(ctx, false);
+        ctx.waitTicks(3);
+        ctx.takeScreenshot(name + "_a_bez_efektow");
+        setEffects(ctx, true);
+        ctx.waitTicks(40);       // wygładzanie światła nieba i pomiar GPU
+        ctx.takeScreenshot(name + "_b_kosavisuals");
+    }
+}

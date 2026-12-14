@@ -1,6 +1,6 @@
 # KosaVisuals (Fabric 1.21.4, client-side)
 
-Prawy Shift otwiera menu z kolumnami modułów (przeciągaj panele za nagłówek, PPM / strzałka = ustawienia, pole wyszukiwania).
+Prawy Shift otwiera menu KosaVisuals: jedno okno z paskiem kategorii (ikony), listą modułów z opisami i przełącznikami. Klik w moduł / strzałkę / PPM rozwija ustawienia (w dwóch kolumnach), kółko myszy przewija listę, Ctrl+F lub pole u góry = wyszukiwanie we wszystkich kategoriach. Na dole paska: Configi, Edytor HUD (L) i konto. Domyślny motyw: czarne okno z fioletowym akcentem (kolory zmienisz w Client → Akcent GUI).
 **L** w menu otwiera edytor HUD. Przycisk **Configi** jest pod wyszukiwarką.
 
 ## Moduły (kategorie: PVP, Animations, Sounds, World, HUD, Client)
@@ -44,7 +44,7 @@ Prawy Shift otwiera menu z kolumnami modułów (przeciągaj panele za nagłówek
   Firefox; Windows 10/11) oraz **Kosa Nametag** (neonowe fioletowe „K” przed nickiem, nad głową
   i w TAB; mod działa tylko po stronie klienta, więc „K” widzisz u siebie i u bota UwU_Lizaczek, nie u innych graczy).
 
-Wybór koloru: kliknij wiersz z kolorem – obok panelu otwiera się okienko z kółkiem, paletą i suwakami nasycenia i jasności.
+Wybór koloru: kliknij wiersz z kolorem – obok otwiera się okienko z kółkiem, paletą i suwakami nasycenia i jasności.
 
 ## Edytor HUD (klawisz L)
 - Przeciągnij element, żeby go przesunąć.
@@ -89,4 +89,4 @@ Otwórz czat i najedź na element Spotify: tekst piosenki (lrclib.net), pasek pr
 Skróty (Sterowanie → KosaVisuals): `[` poprzedni, `]` następny, `\` pauza/play.
 
 ## Uwaga przy aktualizacji
-Plik moda nazywa się `KosaVisuals-2.0.0-test.2.jar`. Usuń ze `mods` starsze `KosaVisuals-*.jar` / `holovis-*.jar`.
+Plik moda nazywa się `KosaVisuals-2.0.0-test.3.jar`. Usuń ze `mods` starsze `KosaVisuals-*.jar` / `holovis-*.jar`.
