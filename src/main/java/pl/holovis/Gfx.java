@@ -29,54 +29,24 @@ public final class Gfx {
         return (int) Math.ceil(r - Math.sqrt(Math.max(0, r * r - dy * dy)));
     }
 
-    /** Zaokrąglony prostokąt (ARGB). */
+    /** Zaokrąglony prostokąt (ARGB), wygładzony w pikselach ekranu. */
     public static void rrect(DrawContext c, int x, int y, int w, int h, int r, int color) {
-        if (w <= 0 || h <= 0) return;
-        r = Math.min(r, Math.min(w, h) / 2);
-        c.fill(x, y + r, x + w, y + h - r, color);
-        for (int i = 0; i < r; i++) {
-            int in = inset(r, i);
-            c.fill(x + in, y + i, x + w - in, y + i + 1, color);
-            c.fill(x + in, y + h - 1 - i, x + w - in, y + h - i, color);
-        }
+        pl.holovis.gui.Ui.rrect(c, x, y, w, h, r, color);
     }
 
     /** Zaokrąglony prostokąt z gradientem poziomym c1 -> c2 (ARGB). */
     public static void rboxH(DrawContext c, int x, int y, int w, int h, int r, int c1, int c2) {
-        if (w <= 0 || h <= 0) return;
-        r = Math.min(r, Math.min(w, h) / 2);
-        for (int i = 0; i < w; i++) {
-            int col = lerpArgb(c1, c2, w <= 1 ? 0f : i / (float) (w - 1));
-            int in = 0;
-            if (r > 0) {
-                int e = i < r ? i : (i >= w - r ? w - 1 - i : -1);
-                if (e >= 0) in = inset(r, e);
-            }
-            c.fill(x + i, y + in, x + i + 1, y + h - in, col);
-        }
+        pl.holovis.gui.Ui.rrectH(c, x, y, w, h, r, c1, c2);
     }
 
     /** Zaokrąglony prostokąt z gradientem pionowym c1 -> c2 (ARGB). */
     public static void rboxV(DrawContext c, int x, int y, int w, int h, int r, int c1, int c2) {
-        if (w <= 0 || h <= 0) return;
-        r = Math.min(r, Math.min(w, h) / 2);
-        for (int j = 0; j < h; j++) {
-            int col = lerpArgb(c1, c2, h <= 1 ? 0f : j / (float) (h - 1));
-            int in = 0;
-            if (r > 0) {
-                if (j < r) in = inset(r, j);
-                else if (j >= h - r) in = inset(r, h - 1 - j);
-            }
-            c.fill(x + in, y + j, x + w - in, y + j + 1, col);
-        }
+        pl.holovis.gui.Ui.rrectV(c, x, y, w, h, r, c1, c2);
     }
 
     /** Koło o środku (cx, cy) i promieniu r. */
     public static void circle(DrawContext c, int cx, int cy, int r, int color) {
-        for (int dy = -r; dy <= r; dy++) {
-            int dx = (int) Math.round(Math.sqrt(Math.max(0, r * r - dy * dy + 0.25)));
-            c.fill(cx - dx, cy + dy, cx + dx + 1, cy + dy + 1, color);
-        }
+        pl.holovis.gui.Ui.circle(c, cx + 0.5f, cy + 0.5f, r + 0.5f, color);
     }
 
     /**

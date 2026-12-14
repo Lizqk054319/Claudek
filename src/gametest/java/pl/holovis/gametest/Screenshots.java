@@ -53,6 +53,14 @@ public class Screenshots implements FabricClientGameTest {
             ctx.setScreen(pl.holovis.gui.AccountScreen::new);
             ctx.waitTicks(20);
             ctx.takeScreenshot("07_konto");
+            ctx.runOnClient(mc -> {
+                HoloConfig c = HoloConfig.get();
+                c.targetHud = true; c.targetArmor = true; c.targetHearts = true;
+                c.armorStatus = true; c.watermark = true; c.potions = true; c.cooldowns = true;
+            });
+            ctx.setScreen(() -> new pl.holovis.gui.HudEditScreen(null));
+            ctx.waitTicks(20);
+            ctx.takeScreenshot("08_hud_edytor");
             ctx.setScreen(() -> null);
 
             // ---- świat: bez efektów / z efektami ----

@@ -2,6 +2,7 @@ package pl.holovis;
 
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
+import pl.holovis.gui.Ui;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.PlayerSkinDrawer;
@@ -29,7 +30,7 @@ import java.util.Locale;
 public final class TargetHud {
     private TargetHud() {}
 
-    public static final int W = 172;
+    public static final int W = 176;
     private static final long LOOK_MS = 2500, HIT_MS = 10000;
 
     private static LivingEntity target, lastDrawn;
@@ -77,7 +78,7 @@ public final class TargetHud {
 
     public static boolean visible() { return current() != null || appear > 0.02f; }
 
-    public static int[] size() { return new int[]{W, HoloConfig.get().targetArmor ? 58 : 44}; }
+    public static int[] size() { return new int[]{W, HoloConfig.get().targetArmor ? 74 : 46}; }
 
     private static String fmt(float v) { return String.format(Locale.ROOT, "%.1f", v).replace('.', ','); }
 
@@ -125,6 +126,12 @@ public final class TargetHud {
         return l;
     }
 
+    private static int hpColor(float r) {
+        // czerwony -> bursztynowy -> zielony
+        if (r < 0.5f) return Gfx.mix(0xFF4D5E, 0xFFB547, r * 2f);
+        return Gfx.mix(0xFFB547, 0x4ADE80, (r - 0.5f) * 2f);
+    }
+
     /** preview = true w edytorze HUD (atrapa gracza). */
     public static void draw(DrawContext ctx, int x, int y, boolean preview) {
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -137,9 +144,9 @@ public final class TargetHud {
 
         LivingEntity t = preview ? null : current();
         float goal = (preview || t != null) ? 1f : 0f;
-        appear += (goal - appear) * Math.min(1f, dt * 10f);
+        appear += (goal - appear) * Math.min(1f, dt * 12f);
         if (preview) appear = 1f;
-        if (appear < 0.04f) return;
+        if (appear < 0.03f) return;
 
         float hp, max, dist;
         String name;
@@ -154,99 +161,102 @@ public final class TargetHud {
             dist = mc.player == null ? 0f : mc.player.distanceTo(drawn);
         } else if (preview) {
             drawn = mc.player;
-            hp = 15f; max = 20f; name = "Gracz"; dist = 3.4f;
+            hp = 13f; max = 20f; name = "Przeciwnik"; dist = 3.4f;
             items = List.of(new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.DIAMOND_HELMET),
-                    new ItemStack(Items.DIAMOND_CHESTPLATE), new ItemStack(Items.IRON_LEGGINGS));
+                    new ItemStack(Items.DIAMOND_CHESTPLATE), new ItemStack(Items.IRON_LEGGINGS), new ItemStack(Items.DIAMOND_BOOTS));
         } else {
             return;
         }
         if (preview || (t != null && t != lastDrawn)) { shown = hp; trail = hp; }
         if (t != null) lastDrawn = t;
-        shown += (hp - shown) * Math.min(1f, dt * 9f);
-        if (hp >= trail) trail = hp; else trail = Math.max(hp, trail - dt * max * 0.30f);
+        shown += (hp - shown) * Math.min(1f, dt * 10f);
+        if (hp >= trail) trail = hp; else trail = Math.max(hp, trail - dt * max * 0.35f);
 
         float a = appear;
+        float e = 1f - (1f - a) * (1f - a);
         int H = size()[1];
-        y += (int) ((1f - a) * 8);
+        float yy = y + (1f - e) * 6f;
         int c1 = cfg.tgColor.rgb();
         int c2 = cfg.tgGradient ? cfg.tgColor2.rgb() : c1;
 
-        // cień, obwódka z gradientem, ciemne szkło
-        Gfx.rrect(ctx, x - 2, y, W + 4, H + 3, 11, Gfx.argb(0x000000, 0.28f * a));
-        Gfx.rboxH(ctx, x - 1, y - 1, W + 2, H + 2, 10, Gfx.argb(c1, 0.75f * a), Gfx.argb(c2, 0.75f * a));
-        Gfx.rrect(ctx, x, y, W, H, 9, Gfx.argb(0x0A0D14, 0.94f * a));
-        Gfx.rboxV(ctx, x, y, W, 22, 9, Gfx.argb(c1, 0.13f * a), Gfx.argb(c1, 0f));
+        // karta: cień, ciemne szkło, delikatny obrys, poświata koloru akcentu u góry
+        Ui.shadow(ctx, x, yy, W, H, 10, a);
+        Ui.rrect(ctx, x, yy, W, H, 10, Gfx.argb(0x0B0B11, 0.90f * a));
+        Ui.rrectV(ctx, x, yy, W, 18, 10, Gfx.argb(c1, 0.10f * a), Gfx.argb(c1, 0f));
+        Ui.outline(ctx, x, yy, W, H, 10, Gfx.argb(0xFFFFFF, 0.08f * a));
 
-        // głowa z obramówką; czerwone mignięcie przy obrażeniach
-        int hx = x + 6, hy = y + 6, hs = 32;
-        Gfx.rboxV(ctx, hx - 1, hy - 1, hs + 2, hs + 2, 5, Gfx.argb(c1, a), Gfx.argb(c2, a));
-        if (drawn instanceof AbstractClientPlayerEntity pl) {
+        // awatar: kafelek w kolorze akcentu, głowa skina, czerwone mignięcie przy obrażeniach
+        float ax = x + 8, ay = yy + 8, as = 34;
+        Ui.rrectV(ctx, ax, ay, as, as, 8, Gfx.argb(c1, 0.35f * a), Gfx.argb(c2, 0.20f * a));
+        int hs = 28, hx = Math.round(ax + 3), hy = Math.round(ay + 3);
+        if (drawn instanceof AbstractClientPlayerEntity pl && a > 0.4f) {
             PlayerSkinDrawer.draw(ctx, pl.getSkinTextures(), hx, hy, hs);
         } else {
-            Gfx.rrect(ctx, hx, hy, hs, hs, 4, Gfx.argb(0x2A3246, a));
+            Ui.rrect(ctx, hx, hy, hs, hs, 5, Gfx.argb(0x2A2A38, a));
         }
         if (drawn != null && drawn.hurtTime > 0 && !preview) {
-            ctx.fill(hx, hy, hx + hs, hy + hs, Gfx.argb(0xFF2A2A, 0.45f * drawn.hurtTime / 10f * a));
+            ctx.fill(hx, hy, hx + hs, hy + hs, Gfx.argb(0xFF3B4D, 0.5f * drawn.hurtTime / 10f * a));
         }
 
-        int rx = hx + hs + 8, rr = x + W - 8;
+        float rx = ax + as + 9, rr = x + W - 9;
 
-        // życie po prawej
-        String val;
-        int valW;
-        if (cfg.targetHearts) {
-            val = fmt(shown / 2f);
-            Gfx.heart(ctx, rr - 7, y + 7, Gfx.argb(0xFF4D5E, a));
-            valW = tr.getWidth(val) + 11;
-            Gfx.text(ctx, tr, val, rr - valW, y + 7, Gfx.argb(0xFFFFFF, a), true);
-        } else {
-            val = fmt(shown) + " HP";
-            valW = tr.getWidth(val);
-            Gfx.text(ctx, tr, val, rr - valW, y + 7, Gfx.argb(0xFFFFFF, a), true);
-        }
-        Gfx.text(ctx, tr, tr.trimToWidth(name, Math.max(20, rr - rx - valW - 6)), rx, y + 7, Gfx.argb(0xFFFFFF, a), true);
-
-        // odległość i przewaga życia
-        String sub = String.format(Locale.ROOT, "%.1f m", dist).replace('.', ',');
-        Gfx.text(ctx, tr, sub, rx, y + 18, Gfx.argb(0x9AA4B8, a), false);
-        if (!preview && mc.player != null && drawn != mc.player) {
-            float diff = (mc.player.getHealth() - hp) / 2f;
-            String d = (diff >= 0 ? "+" : "") + fmt(diff);
-            int col = diff > 0.05f ? 0x5CFF8A : (diff < -0.05f ? 0xFF5C6E : 0xC8D0E0);
-            Gfx.text(ctx, tr, d, rr - tr.getWidth(d), y + 18, Gfx.argb(col, a), false);
+        // przewaga życia: pigułka po prawej
+        float pillW = 0;
+        if (!preview && mc.player != null && drawn != mc.player || preview) {
+            float diff = preview ? 2.5f : (mc.player.getHealth() - hp) / 2f;
+            int col = diff > 0.05f ? 0x4ADE80 : (diff < -0.05f ? 0xFF4D5E : 0xA9A6BD);
+            String d = (diff > 0.05f ? "+" : "") + fmt(diff);
+            pillW = Ui.width(d) + 20;
+            float px = rr - pillW, py = yy + 8;
+            Ui.rrect(ctx, px, py, pillW, 13, 6.5f, Gfx.argb(col, 0.16f * a));
+            Ui.icon(ctx, Ui.icon("heart"), px + 5, py + 3, 7, Gfx.argb(col, a));
+            Ui.text(ctx, d, px + 14, py + 2.5f, Gfx.argb(col, a));
         }
 
-        // pasek życia z "śladem" ostatnich obrażeń i połyskiem
-        int bx = rx, by = y + 30, bw = rr - rx, bh = 7;
-        Gfx.rrect(ctx, bx, by, bw, bh, 3, Gfx.argb(0xFFFFFF, 0.09f * a));
+        // nick
+        Ui.bold(ctx, Ui.trim(name, Math.max(20, Math.round(rr - rx - pillW - 6)), true), rx, yy + 9, Gfx.argb(0xF4F2FA, a));
+
+        // życie i odległość
         float ratio = MathHelper.clamp(shown / max, 0f, 1f);
-        float tr2 = MathHelper.clamp(trail / max, 0f, 1f);
-        int tw = (int) (bw * tr2);
-        if (tw > (int) (bw * ratio) + 1) Gfx.rrect(ctx, bx, by, Math.max(bh, tw), bh, 3, Gfx.argb(0xFFFFFF, 0.30f * a));
-        int fw = (int) (bw * ratio);
-        if (fw > 0) {
-            int w = Math.max(bh, fw);
-            int ce = Gfx.lerpArgb(Gfx.argb(c1, a), Gfx.argb(c2, a), ratio);
-            Gfx.rboxH(ctx, bx, by, w, bh, 3, Gfx.argb(c1, a), ce);
-            ctx.fill(bx + 3, by + 1, bx + w - 3, by + 2, Gfx.argb(0xFFFFFF, 0.30f * a));
-            Gfx.circle(ctx, bx + w - 2, by + bh / 2, 2, Gfx.argb(0xFFFFFF, 0.55f * a));
+        int hcol = hpColor(ratio);
+        String hpS = cfg.targetHearts ? fmt(shown / 2f) : fmt(shown) + " HP";
+        float ly = yy + 23;
+        if (cfg.targetHearts) Ui.icon(ctx, Ui.icon("heart"), rx, ly + 1, 7, Gfx.argb(hcol, a));
+        float tx = rx + (cfg.targetHearts ? 10 : 0);
+        Ui.text(ctx, hpS, tx, ly, Gfx.argb(0xF4F2FA, a));
+        float dx = tx + Ui.width(hpS) + 6;
+        Ui.circle(ctx, dx, ly + 4.5f, 1.1f, Gfx.argb(0x6E6A85, a));
+        Ui.text(ctx, String.format(Locale.ROOT, "%.1f m", dist).replace('.', ','), dx + 5, ly, Gfx.argb(0x8B88A3, a));
+
+        // pasek życia: tor, ślad ostatnich obrażeń, wypełnienie w kolorze stanu zdrowia
+        float bx = rx, by = yy + 35, bw = rr - rx, bh = 4.5f;
+        Ui.rrect(ctx, bx, by, bw, bh, bh / 2, Gfx.argb(0xFFFFFF, 0.08f * a));
+        float trr = MathHelper.clamp(trail / max, 0f, 1f);
+        if (trr > ratio + 0.005f) Ui.rrect(ctx, bx, by, Math.max(bh, bw * trr), bh, bh / 2, Gfx.argb(0xFFFFFF, 0.45f * a));
+        if (ratio > 0.001f) {
+            float fw = Math.max(bh, bw * ratio);
+            Ui.rrectH(ctx, bx, by, fw, bh, bh / 2, Gfx.argb(Gfx.mix(hcol, 0xFFFFFF, 0.1f), a), Gfx.argb(hcol, a));
+            Ui.circle(ctx, bx + fw - bh / 2, by + bh / 2, bh * 0.9f, Gfx.argb(hcol, 0.25f * a));
         }
 
-        // broń i zbroja (tylko założone przedmioty, bez pustych kratek)
+        // broń i zbroja z paskiem wytrzymałości
         if (cfg.targetArmor) {
-            int iy = y + 40;
+            float iy = yy + 49;
+            Ui.rrect(ctx, x + 8, iy - 3, W - 16, 0.5f, 0, Gfx.argb(0xFFFFFF, 0.06f * a));
             if (items.isEmpty()) {
-                Gfx.text(ctx, tr, "Brak zbroi", rx, iy + 4, Gfx.argb(0x6B7488, a), false);
+                Ui.text(ctx, "Brak zbroi", x + 10, iy + 4, Gfx.argb(0x6E6A85, a));
             } else {
-                int ix = rx;
+                float ix = x + 8;
                 for (ItemStack st : items) {
-                    if (ix + 16 > rr + 4) break;
-                    Gfx.rrect(ctx, ix - 1, iy - 1, 18, 18, 4, Gfx.argb(0xFFFFFF, 0.06f * a));
-                    if (a > 0.6f) {
-                        ctx.drawItem(st, ix, iy);
-                        ctx.drawStackOverlay(tr, st, ix, iy);
+                    if (ix + 18 > x + W - 6) break;
+                    Ui.rrect(ctx, ix, iy, 20, 20, 5, Gfx.argb(0xFFFFFF, 0.05f * a));
+                    if (a > 0.6f) ctx.drawItem(st, Math.round(ix + 2), Math.round(iy + 2));
+                    if (st.isDamageable() && st.getMaxDamage() > 0) {
+                        float dr = 1f - st.getDamage() / (float) st.getMaxDamage();
+                        Ui.rrect(ctx, ix + 3, iy + 17.5f, 14, 1.5f, 0.75f, Gfx.argb(0x000000, 0.5f * a));
+                        Ui.rrect(ctx, ix + 3, iy + 17.5f, 14 * dr, 1.5f, 0.75f, Gfx.argb(hpColor(dr), a));
                     }
-                    ix += 20;
+                    ix += 23;
                 }
             }
         }

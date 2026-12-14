@@ -54,17 +54,22 @@ public class HudEditScreen extends Screen {
     private static int cornerY(int[] p, int[] s, int c) { return (c == 2 || c == 3) ? p[1] + s[1] : p[1]; }
 
     private void handle(DrawContext c, int x, int y, boolean hot) {
-        Gfx.circle(c, x, y, HANDLE + 1, 0xCC000000);
-        Gfx.circle(c, x, y, HANDLE, hot ? 0xFFFFFFFF : 0xFFB8C4DC);
-        Gfx.circle(c, x, y, HANDLE - 2, hot ? 0xFF4C8DFF : 0xFF6B7488);
+        int acc = pl.holovis.HoloConfig.get().guiColor.rgb();
+        Ui.circle(c, x + 0.5f, y + 0.5f, HANDLE + 1.5f, 0xCC000000);
+        Ui.circle(c, x + 0.5f, y + 0.5f, HANDLE + 0.5f, 0xFFFFFFFF);
+        Ui.circle(c, x + 0.5f, y + 0.5f, HANDLE - 1.2f, hot ? 0xFF000000 | acc : 0xFF6E6A85);
     }
 
     @Override
     public void render(DrawContext c, int mx, int my, float delta) {
         SpotifyOverlay.editing = true;
         c.fill(0, 0, width, height, 0x88000000);
-        String hint = "Przeciągnij element   |   kropki w rogach = rozmiar (albo kółko myszy)   |   R - reset   |   L / ESC - wróć";
-        c.drawText(textRenderer, hint, (width - textRenderer.getWidth(hint)) / 2, 14, 0xFFE8EEF8, false);
+        int acc = pl.holovis.HoloConfig.get().guiColor.rgb();
+        String hint = "Przeciągnij element  •  kropki w rogach albo kółko myszy = rozmiar  •  R: reset  •  L / ESC: wróć";
+        int hw = Ui.width(hint) + 24;
+        Ui.rrect(c, (width - hw) / 2f, 8, hw, 18, 9, 0xE00B0B11);
+        Ui.outline(c, (width - hw) / 2f, 8, hw, 18, 9, 0x22FFFFFF);
+        Ui.text(c, hint, (width - hw) / 2f + 12, 13, 0xFFECEAF5);
 
         for (Element e : Element.values()) {
             int[] p = HudRenderer.pixelPos(e, width, height);
@@ -74,10 +79,12 @@ public class HudEditScreen extends Screen {
             if (!on) c.fill(p[0], p[1], p[0] + s[0], p[1] + s[1], 0xAA000000);
             boolean hov = mx >= p[0] - HANDLE && mx < p[0] + s[0] + HANDLE && my >= p[1] - HANDLE && my < p[1] + s[1] + HANDLE;
             boolean active = dragging == e || resizing == e;
-            int border = active ? 0xFFFFFFFF : (hov ? 0xFFCCCCCC : 0x88FFFFFF);
-            c.drawBorder(p[0] - 1, p[1] - 1, s[0] + 2, s[1] + 2, border);
-            String lab = e.label + (on ? "" : " (wyłączony)") + "  " + Math.round(HudRenderer.scale(e) * 100) + "%";
-            c.drawText(textRenderer, lab, p[0], p[1] - 10, 0xFF9AA4B8, false);
+            int border = active ? 0xFF000000 | acc : (hov ? 0xCC000000 | acc : 0x40FFFFFF);
+            Ui.outline(c, p[0] - 2, p[1] - 2, s[0] + 4, s[1] + 4, 5, border);
+            String lab = e.label + (on ? "" : " (wył.)") + "  " + Math.round(HudRenderer.scale(e) * 100) + "%";
+            int lw = Ui.width(lab) + 10;
+            Ui.rrect(c, p[0] - 2, p[1] - 15, lw, 11, 5.5f, active || hov ? 0xE0000000 | acc : 0xC00B0B11);
+            Ui.text(c, lab, p[0] + 3, p[1] - 13.5f, 0xFFECEAF5);
         }
 
         // karta Spotify (tekst piosenki) - pojawia się po najechaniu na element Spotify
