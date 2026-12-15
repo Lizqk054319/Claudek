@@ -4,8 +4,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.RenderLayer;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
@@ -20,17 +18,31 @@ import net.minecraft.util.Identifier;
 public final class Ui {
     private Ui() {}
 
-    // Czcionka rasteryzowana dokładnie w skali GUI (oversample = skala): litery trafiają 1:1 w piksele ekranu.
-    private static final Style[] FONT = new Style[9], FONT_BOLD = new Style[9], FONT_BIG = new Style[9];
-    static {
-        for (int k = 1; k <= 8; k++) {
-            FONT[k] = Style.EMPTY.withFont(Identifier.of("holovis", "ui_" + k));
-            FONT_BOLD[k] = Style.EMPTY.withFont(Identifier.of("holovis", "ui_bold_" + k));
-            FONT_BIG[k] = Style.EMPTY.withFont(Identifier.of("holovis", "ui_big_" + k));
-        }
+    // ---------------------------------------------------------------------
+    //  Przestrzeń pikseli ekranu: po pxBegin() współrzędna całkowita = dokładnie jeden piksel ekranu,
+    //  niezależnie od skali GUI i skali elementu HUD. pxOX/pxOY/pxSX/pxSY przeliczają jednostki na piksele.
+    // ---------------------------------------------------------------------
+    static float pxSX = 1f, pxSY = 1f, pxOX, pxOY;
+
+    static void pxBegin(DrawContext c) {
+        org.joml.Matrix4f m = c.getMatrices().peek().getPositionMatrix();
+        float gs = scale();
+        float sx = m.m00(), sy = m.m11();
+        if (Math.abs(sx) < 1e-4f) sx = 1f;
+        if (Math.abs(sy) < 1e-4f) sy = 1f;
+        pxSX = gs * sx;
+        pxSY = gs * sy;
+        pxOX = m.m30() * gs;
+        pxOY = m.m31() * gs;
+        c.getMatrices().push();
+        c.getMatrices().translate(-m.m30() / sx, -m.m31() / sy, 0f);
+        c.getMatrices().scale(1f / pxSX, 1f / pxSY, 1f);
     }
 
-    private static int fk() { return Math.max(1, Math.min(8, Math.round(scale()))); }
+    static void pxEnd(DrawContext c) { c.getMatrices().pop(); }
+
+    private static int PX(float x) { return Math.round(pxOX + x * pxSX); }
+    private static int PY(float y) { return Math.round(pxOY + y * pxSY); }
 
     private static float scale() {
         return (float) MinecraftClient.getInstance().getWindow().getScaleFactor();
@@ -121,12 +133,10 @@ public final class Ui {
     /** Obrys 1 px ekranu wokół zaokrąglonego prostokąta. */
     public static void outline(DrawContext c, float x, float y, float w, float h, float r, int argb) {
         if ((argb >>> 24) == 0 || w <= 0 || h <= 0) return;
-        float s = scale();
-        int X = Math.round(x * s) - 1, Y = Math.round(y * s) - 1;
-        int W = Math.round((x + w) * s) + 1 - X, H = Math.round((y + h) * s) + 1 - Y;
-        int R = Math.max(1, Math.min(Math.round(r * s) + 1, Math.min(W, H) / 2));
-        c.getMatrices().push();
-        c.getMatrices().scale(1f / s, 1f / s, 1f);
+        pxBegin(c);
+        int X = PX(x) - 1, Y = PY(y) - 1;
+        int W = PX(x + w) + 1 - X, H = PY(y + h) + 1 - Y;
+        int R = Math.max(1, Math.min(Math.round(r * pxSX) + 1, Math.min(W, H) / 2));
         try {
             Identifier t = ring(R);
             quad(c, t, X, Y, 0, 0, R, R, 2 * R, argb);
@@ -138,34 +148,30 @@ public final class Ui {
             c.fill(X, Y + R, X + 1, Y + H - R, argb);
             c.fill(X + W - 1, Y + R, X + W, Y + H - R, argb);
         } finally {
-            c.getMatrices().pop();
+            pxEnd(c);
         }
     }
 
     /** Koło o środku (cx, cy) i promieniu r. */
     public static void circle(DrawContext c, float cx, float cy, float r, int argb) {
         if ((argb >>> 24) == 0 || r <= 0) return;
-        float s = scale();
-        int R = Math.max(1, Math.round(r * s));
-        int X = Math.round(cx * s) - R, Y = Math.round(cy * s) - R;
-        c.getMatrices().push();
-        c.getMatrices().scale(1f / s, 1f / s, 1f);
+        pxBegin(c);
+        int R = Math.max(1, Math.round(r * pxSX));
+        int X = PX(cx) - R, Y = PY(cy) - R;
         try {
             quad(c, disc(R), X, Y, 0, 0, 2 * R, 2 * R, 2 * R, argb);
         } finally {
-            c.getMatrices().pop();
+            pxEnd(c);
         }
     }
 
     /** mode: 0 jednolity, 1 gradient poziomy, 2 gradient pionowy. */
     private static void shape(DrawContext c, float x, float y, float w, float h, float r, int c1, int c2, int mode) {
         if (w <= 0 || h <= 0 || ((c1 >>> 24) == 0 && (c2 >>> 24) == 0)) return;
-        float s = scale();
-        int X = Math.round(x * s), Y = Math.round(y * s);
-        int W = Math.max(1, Math.round((x + w) * s) - X), H = Math.max(1, Math.round((y + h) * s) - Y);
-        int R = Math.max(0, Math.min(Math.round(r * s), Math.min(W, H) / 2));
-        c.getMatrices().push();
-        c.getMatrices().scale(1f / s, 1f / s, 1f);
+        pxBegin(c);
+        int X = PX(x), Y = PY(y);
+        int W = Math.max(1, PX(x + w) - X), H = Math.max(1, PY(y + h) - Y);
+        int R = Math.max(0, Math.min(Math.round(r * pxSX), Math.min(W, H) / 2));
         try {
             if (R == 0) {
                 if (mode == 1) hgrad(c, X, Y, X + W, Y + H, c1, c2);
@@ -197,7 +203,7 @@ public final class Ui {
                 c.fillGradient(X + R, Y + H - R, X + W - R, Y + H, b, c2);
             }
         } finally {
-            c.getMatrices().pop();
+            pxEnd(c);
         }
     }
 
@@ -218,14 +224,12 @@ public final class Ui {
     /** Ikona size x size (jednostki GUI) zabarwiona kolorem argb; rysowana w pikselach ekranu. */
     public static void icon(DrawContext c, Identifier tex, float x, float y, float size, int argb) {
         if ((argb >>> 24) < 4) return;
-        float s = scale();
-        int X = Math.round(x * s), Y = Math.round(y * s), S = Math.max(1, Math.round(size * s));
-        c.getMatrices().push();
-        c.getMatrices().scale(1f / s, 1f / s, 1f);
+        pxBegin(c);
+        int X = PX(x), Y = PY(y), S = Math.max(1, Math.round(size * pxSX));
         try {
             c.drawTexture(RenderLayer::getGuiTextured, tex, X, Y, 0f, 0f, S, S, S, S, argb);
         } finally {
-            c.getMatrices().pop();
+            pxEnd(c);
         }
     }
 
@@ -235,104 +239,92 @@ public final class Ui {
 
     private static TextRenderer tr() { return MinecraftClient.getInstance().textRenderer; }
 
-    public static Text t(String s, boolean bold) { return Text.literal(s).setStyle(bold ? FONT_BOLD[fk()] : FONT[fk()]); }
+    public static final float SIZE = 9f, SIZE_BIG = 13.5f;
 
-    public static Text tBig(String s) { return Text.literal(s).setStyle(FONT_BIG[fk()]); }
+    /** Tekst z czcionki gry: zapas, gdyby własna czcionka się nie wczytała. */
+    private static Text vanilla(String s) { return Text.literal(s); }
 
-    public static int widthBig(String s) { return tr().getWidth(tBig(s)); }
+    public static int width(String s) { return Math.round(widthF(s, false, SIZE)); }
 
-    /** Duży pogrubiony tekst (tytuły) - osobny rozmiar czcionki zamiast powiększania, więc bez rozmycia. */
-    public static void big(DrawContext c, String s, float x, float y, int argb) {
-        if ((argb >>> 24) < 6 || s == null) return;
-        float k = scale();
-        float px = Math.round(x * k) / k, py = Math.round(y * k) / k;
-        int ix = (int) Math.floor(px), iy = (int) Math.floor(py);
-        c.getMatrices().push();
-        c.getMatrices().translate(px - ix, py - iy, 0f);
-        c.drawText(tr(), tBig(s), ix, iy, argb, false);
-        c.getMatrices().pop();
+    public static int widthBold(String s) { return Math.round(widthF(s, true, SIZE)); }
+
+    public static int widthBig(String s) { return Math.round(widthF(s, true, SIZE_BIG)); }
+
+    public static float widthF(String s, boolean bold, float size) {
+        if (s == null || s.isEmpty()) return 0f;
+        if (!UiFont.ready()) return tr().getWidth(s) * size / SIZE;
+        return UiFont.width(s, size, bold);
     }
 
-    public static int width(String s) { return tr().getWidth(t(s, false)); }
+    private static void draw(DrawContext c, String s, float x, float y, int argb, boolean bold, float size, boolean shadow) {
+        if ((argb >>> 24) < 6 || s == null || s.isEmpty()) return;
+        if (!UiFont.ready()) {
+            c.drawText(tr(), vanilla(s), Math.round(x), Math.round(y), argb, shadow);
+            return;
+        }
+        UiFont.draw(c, s, x, y, size, bold, argb, shadow);
+    }
 
-    public static int widthBold(String s) { return tr().getWidth(t(s, true)); }
-
-    public static void text(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, false); }
+    public static void text(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, false, SIZE, false); }
 
     /** Tekst z cieniem (dla elementów HUD na jasnym tle świata). */
-    public static void text(DrawContext c, String s, int x, int y, int argb, boolean shadow) {
-        if ((argb >>> 24) < 6 || s == null || s.isEmpty()) return;
-        c.drawText(tr(), t(s, false), x, y, argb, shadow);
-    }
+    public static void text(DrawContext c, String s, int x, int y, int argb, boolean shadow) { draw(c, s, x, y, argb, false, SIZE, shadow); }
+
+    public static void bold(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, true, SIZE, false); }
+
+    /** Duży pogrubiony tekst (tytuły): osobny rozmiar liter, bez powiększania. */
+    public static void big(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, true, SIZE_BIG, false); }
 
     /** Tekst z gradientem koloru (litera po literze). */
     public static void gradientText(DrawContext c, String s, int x, int y, int c1, int c2, int alpha, boolean shadow) {
         if (alpha < 6 || s == null) return;
-        int cx = x, n = Math.max(1, s.length() - 1);
+        float cx = x;
+        int n = Math.max(1, s.length() - 1);
         for (int i = 0; i < s.length(); i++) {
             String ch = s.substring(i, i + 1);
             int col = (alpha << 24) | (lerp(0xFF000000 | c1, 0xFF000000 | c2, i / (float) n) & 0xFFFFFF);
-            c.drawText(tr(), t(ch, false), cx, y, col, shadow);
-            cx += width(ch);
+            draw(c, ch, cx, y, col, false, SIZE, shadow);
+            cx += widthF(ch, false, SIZE);
         }
-    }
-
-    public static void bold(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, true); }
-
-    private static void draw(DrawContext c, String s, float x, float y, int argb, boolean b) {
-        if ((argb >>> 24) < 6 || s == null || s.isEmpty()) return;
-        // pozycja zaokrąglona do piksela ekranu: bez przesunięć o ułamek piksela (ostre litery)
-        float k = scale();
-        x = Math.round(x * k) / k;
-        y = Math.round(y * k) / k;
-        int ix = (int) Math.floor(x), iy = (int) Math.floor(y);
-        float fx = x - ix, fy = y - iy;
-        if (fx != 0f || fy != 0f) {
-            c.getMatrices().push();
-            c.getMatrices().translate(fx, fy, 0f);
-            c.drawText(tr(), t(s, b), ix, iy, argb, false);
-            c.getMatrices().pop();
-        } else {
-            c.drawText(tr(), t(s, b), ix, iy, argb, false);
-        }
-    }
-
-    /** Tekst w powiększeniu (np. tytuły). */
-    public static void textScaled(DrawContext c, String s, float x, float y, float k, int argb, boolean b) {
-        if ((argb >>> 24) < 6) return;
-        c.getMatrices().push();
-        c.getMatrices().translate(x, y, 0f);
-        c.getMatrices().scale(k, k, 1f);
-        c.drawText(tr(), t(s, b), 0, 0, argb, false);
-        c.getMatrices().pop();
     }
 
     /** Obcina tekst do szerokości, dodając wielokropek. */
     public static String trim(String s, int maxW, boolean b) {
         if (s == null) return "";
-        TextRenderer r = tr();
-        if (r.getWidth(t(s, b)) <= maxW) return s;
-        String dots = "…";
-        int dw = r.getWidth(t(dots, b));
+        if (widthF(s, b, SIZE) <= maxW) return s;
+        float dw = widthF("…", b, SIZE);
         int lo = 0, hi = s.length();
         while (lo < hi) {
             int mid = (lo + hi + 1) / 2;
-            if (r.getWidth(t(s.substring(0, mid), b)) + dw <= maxW) lo = mid; else hi = mid - 1;
+            if (widthF(s.substring(0, mid), b, SIZE) + dw <= maxW) lo = mid; else hi = mid - 1;
         }
-        return lo <= 0 ? dots : s.substring(0, lo).stripTrailing() + dots;
+        return lo <= 0 ? "…" : s.substring(0, lo).stripTrailing() + "…";
     }
 
     /** Obcina tekst od początku (zostaje koniec, np. wpisywany tekst w polu). */
     public static String trimEnd(String s, int maxW) {
         if (s == null) return "";
-        TextRenderer r = tr();
         int i = 0;
-        while (i < s.length() && r.getWidth(t(s.substring(i), false)) > maxW) i++;
+        while (i < s.length() && widthF(s.substring(i), false, SIZE) > maxW) i++;
         return s.substring(i);
     }
 
-    /** Zawija akapit do szerokości (czcionką UI). */
-    public static java.util.List<OrderedText> wrap(String s, int maxW) {
-        return tr().wrapLines(Text.literal(s).setStyle(FONT[fk()]), Math.max(20, maxW));
+    /** Zawija akapit do szerokości (po słowach). */
+    public static java.util.List<String> wrap(String s, int maxW) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String w : s.split(" ")) {
+            String cand = line.length() == 0 ? w : line + " " + w;
+            if (widthF(cand, false, SIZE) <= Math.max(20, maxW) || line.length() == 0) {
+                line.setLength(0);
+                line.append(cand);
+            } else {
+                out.add(line.toString());
+                line.setLength(0);
+                line.append(w);
+            }
+        }
+        if (line.length() > 0) out.add(line.toString());
+        return out;
     }
 }

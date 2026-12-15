@@ -21,14 +21,16 @@ import java.util.List;
  * lista z gwiazdką (ulubione), kopiowaniem kodu i usuwaniem, oraz Cofnij / Wklej kod / Domyślne.
  */
 public class ConfigScreen extends Screen {
-    private static final int W = 316, H = 304, ROWH = 30, VISIBLE = 5;
-    private static final int GOOD = 0x5CE08A, BAD = 0xFF6B7A, GOLD = 0xFFC83D;
+    private static final int W = 360, H = 334, ROWH = 36, VISIBLE = 4;
+    private static final int GOOD = 0x4ADE80, BAD = 0xFF5D6E, GOLD = 0xFFC83D;
     private static final String[] TABS = {"Ostatnie", "Najczęściej", "Wszystkie"};
-    private static final String[] STAR = {
-            "...#...", "..###..", "#######", ".#####.", "..###..", ".##.##.", ".#...#."};
+    private static final String[] FOOT = {"Cofnij", "Kopiuj kod", "Wklej kod", "Domyślne"};
+    private static final String[] FOOT_IC = {"undo", "copy", "paste", "reset"};
+    private static final int LIST_Y = 130, FOOT_Y = H - 38, IN_Y = 58, TAB_Y = 96;
 
     private final long openedAt = Util.getMeasuringTimeMs();
-    private float fade = 1f, sc = 1f;
+    private float fade = 1f, sc = 1f, tabX = -1;
+    private long lastNs = System.nanoTime();
     private int vw, vh;
     private int accent, bg, txt;
     private int tab, scroll;
@@ -71,13 +73,6 @@ public class ConfigScreen extends Screen {
         Gfx.rrect(c, x, y, w, h, r, Gfx.argb(rgb, a * fade));
     }
 
-    private void star(DrawContext c, int x, int y, boolean on, boolean hov) {
-        int col = on ? Gfx.argb(GOLD, fade) : Gfx.argb(0xFFFFFF, (hov ? 0.55f : 0.22f) * fade);
-        for (int j = 0; j < STAR.length; j++)
-            for (int i = 0; i < STAR[j].length(); i++)
-                if (STAR[j].charAt(i) == '#') c.fill(x + i, y + j, x + i + 1, y + j + 1, col);
-    }
-
     private void setStatus(String s, boolean ok) {
         status = s;
         statusColor = ok ? GOOD : BAD;
@@ -89,124 +84,147 @@ public class ConfigScreen extends Screen {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
+    private int A(int rgb, float a) { return Gfx.argb(rgb, a * fade); }
+
+    /** Przycisk-duch: delikatne tło, obrys, ikona + tekst. */
+    private void ghost(DrawContext c, int x, int y, int w, int h, String icon, String label, int col, boolean hov, boolean dis) {
+        float bgA = dis ? 0.03f : (hov ? 0.16f : 0.06f);
+        Ui.rrect(c, x, y, w, h, 7, A(hov && !dis ? col : 0xFFFFFF, bgA));
+        Ui.outline(c, x, y, w, h, 7, A(hov && !dis ? col : 0xFFFFFF, dis ? 0.05f : (hov ? 0.45f : 0.10f)));
+        float tw = label == null ? 0 : Ui.widthF(label, false, Ui.SIZE);
+        float iw = icon == null ? 0 : 9;
+        float gap = icon != null && label != null ? 5 : 0;
+        float sx = x + (w - (iw + gap + tw)) / 2f;
+        int tc = dis ? A(txt, 0.3f) : A(hov ? mix(col, 0xFFFFFF, 0.55f) : txt, hov ? 1f : 0.85f);
+        if (icon != null) Ui.icon(c, Ui.icon(icon), sx, y + (h - 9) / 2f, 9, tc);
+        if (label != null) Ui.text(c, label, sx + iw + gap, y + (h - 9) / 2f + 0.5f, tc);
+    }
+
     @Override
     public void render(DrawContext c, int rawMx, int rawMy, float delta) {
         HoloConfig cfg = HoloConfig.get();
         accent = cfg.guiColor.rgb();
         bg = cfg.guiBg.rgb();
         txt = cfg.textColor.rgb();
-        float p = MathHelper.clamp((Util.getMeasuringTimeMs() - openedAt) / 200f, 0f, 1f);
-        fade = 1f - (1f - p) * (1f - p);
+        long ns = System.nanoTime();
+        float dt = Math.min(0.1f, (ns - lastNs) / 1e9f);
+        lastNs = ns;
+        float p = MathHelper.clamp((Util.getMeasuringTimeMs() - openedAt) / 220f, 0f, 1f);
+        fade = 1f - (1f - p) * (1f - p) * (1f - p);
 
         PostFx.blurBackground(c, cfg.clientBlur * fade);
-        c.fill(0, 0, width, height, ((int) (0x66 * fade)) << 24);
+        c.fill(0, 0, width, height, ((int) (0x70 * fade)) << 24);
 
         c.getMatrices().push();
         c.getMatrices().scale(sc, sc, 1f);
         int mx = (int) (rawMx / sc), my = (int) (rawMy / sc);
         int x = ox(), y = oy() + (int) ((1f - fade) * 10);
+        int muted = 0x8B88A3;
 
-        // panel
-        box(c, x - 1, y - 1, W + 2, H + 2, 13, 0xFFFFFF, 0.10f);
-        box(c, x, y, W, H, 12, mix(bg, 0x000000, 0.12f), Math.max(0.9f, cfg.guiBgAlpha));
-        Gfx.rboxV(c, x, y, W, 46, 12, Gfx.argb(accent, 0.10f * fade), Gfx.argb(accent, 0f));
+        // okno
+        Ui.shadow(c, x, y, W, H, 14, fade);
+        Ui.rrect(c, x, y, W, H, 14, A(mix(bg, 0x000000, 0.1f), Math.max(0.94f, cfg.guiBgAlpha)));
+        Ui.rrectV(c, x, y, W, 60, 14, A(accent, 0.12f), A(accent, 0f));
+        Ui.outline(c, x, y, W, H, 14, A(0xFFFFFF, 0.08f));
 
         // nagłówek
-        c.getMatrices().push();
-        c.getMatrices().translate(x + 18, y + 14, 0f);
-        c.getMatrices().scale(1.5f, 1.5f, 1f);
-        t(c, "Configi", 0, 0, txt, 1f);
-        c.getMatrices().pop();
-        if (!status.isEmpty()) t(c, status, x + 18, y + 34, statusColor, 1f);
-
+        Ui.rrect(c, x + 18, y + 16, 30, 30, 9, A(accent, 0.20f));
+        Ui.icon(c, Ui.icon("folder"), x + 25, y + 23, 16, A(mix(accent, 0xFFFFFF, 0.45f), 1f));
+        Ui.big(c, "Configi", x + 58, y + 15, A(txt, 1f));
         int n = Profiles.count();
-        String cnt = n + (n == 1 ? " profil" : " profili");
-        t(c, cnt, x + W - 56 - Ui.width(cnt), y + 19, txt, 0.55f);
-        boolean hx = in(mx, my, x + W - 34, y + 12, 22, 22);
-        Gfx.circle(c, x + W - 23, y + 23, 10, Gfx.argb(0xFFFFFF, (hx ? 0.20f : 0.09f) * fade));
-        t(c, "x", x + W - 23 - Ui.width("x") / 2, y + 19, txt, 0.9f);
+        String cnt = n + (n == 1 ? " profil" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? " profile" : " profili"))
+                + "  •  zapisuj i przełączaj ustawienia";
+        Ui.text(c, cnt, x + 58, y + 34, A(muted, 1f));
+        boolean hx = in(mx, my, x + W - 40, y + 16, 24, 24);
+        Ui.circle(c, x + W - 28, y + 28, 12, A(hx ? BAD : 0xFFFFFF, hx ? 0.22f : 0.06f));
+        Ui.icon(c, Ui.icon("close"), x + W - 32.5f, y + 23.5f, 9, A(hx ? 0xFFFFFF : txt, hx ? 1f : 0.7f));
 
         // pole nazwy + Zapisz
-        int ix = x + 16, iy = y + 54, iw = W - 32 - 76, ih = 24;
-        box(c, ix, iy, iw, ih, 8, 0x000000, 0.28f);
-        c.drawBorder(ix, iy, iw, ih, Gfx.argb(accent, (focus ? 0.75f : 0.25f) * fade));
+        int ix = x + 18, iy = y + IN_Y, iw = W - 36 - 96, ih = 28;
+        Ui.rrect(c, ix, iy, iw, ih, 8, A(0x000000, 0.30f));
+        Ui.outline(c, ix, iy, iw, ih, 8, A(focus ? accent : 0xFFFFFF, focus ? 0.8f : 0.10f));
         boolean blink = (Util.getMeasuringTimeMs() / 500) % 2 == 0;
-        if (name.isEmpty() && !focus) t(c, "Nazwa profilu...", ix + 9, iy + 8, txt, 0.45f);
-        else if (name.isEmpty()) {
-            t(c, "Nazwa profilu...", ix + 9, iy + 8, txt, 0.45f);
-            if (blink) c.fill(ix + 8, iy + 6, ix + 9, iy + 18, Gfx.argb(txt, fade));
-        } else {
-            t(c, name, ix + 9, iy + 8, txt, 1f);
-            if (focus && blink) {
-                int cx = ix + 9 + Ui.width(name);
-                c.fill(cx, iy + 6, cx + 1, iy + 18, Gfx.argb(txt, fade));
-            }
+        if (name.isEmpty()) Ui.text(c, "Nazwa nowego profilu...", ix + 11, iy + 10, A(muted, 0.8f));
+        else Ui.text(c, Ui.trimEnd(name, iw - 24), ix + 11, iy + 10, A(txt, 1f));
+        if (focus && blink) {
+            float cx = ix + 11 + (name.isEmpty() ? 0 : Ui.widthF(Ui.trimEnd(name, iw - 24), false, Ui.SIZE)) + 1;
+            Ui.rrect(c, cx, iy + 8, 1, 12, 0, A(accent, 1f));
         }
-        int bx = x + W - 16 - 68;
-        boolean hs = in(mx, my, bx, iy, 68, ih);
-        box(c, bx, iy, 68, ih, 8, accent, hs ? 0.55f : 0.32f);
-        t(c, "Zapisz", bx + (68 - Ui.width("Zapisz")) / 2, iy + 8, txt, 1f);
+        int bx = x + W - 18 - 88;
+        boolean hs = in(mx, my, bx, iy, 88, ih);
+        Ui.rrectH(c, bx, iy, 88, ih, 8, A(accent, hs ? 1f : 0.88f), A(mix(accent, cfg.guiColor2.rgb(), 0.6f), hs ? 1f : 0.88f));
+        float stw = 9 + 5 + Ui.widthBold("Zapisz");
+        Ui.icon(c, Ui.icon("check"), bx + (88 - stw) / 2f, iy + 9.5f, 9, A(0xFFFFFF, 1f));
+        Ui.bold(c, "Zapisz", bx + (88 - stw) / 2f + 14, iy + 10, A(0xFFFFFF, 1f));
 
-        // zakładki
-        int ty = y + 88, tw = (W - 32) / 3;
-        box(c, x + 16, ty, tw * 3, 22, 11, 0x000000, 0.25f);
+        // zakładki (segmenty z przesuwanym wskaźnikiem)
+        int ty = y + TAB_Y, tw = (W - 36) / 3;
+        Ui.rrect(c, x + 18, ty, tw * 3, 24, 12, A(0xFFFFFF, 0.05f));
+        float target = x + 18 + tab * tw;
+        if (tabX < 0) tabX = target;
+        tabX += (target - tabX) * Math.min(1f, dt * 16f);
+        Ui.rrect(c, tabX + 2, ty + 2, tw - 4, 20, 10, A(accent, 0.28f));
+        Ui.outline(c, tabX + 2, ty + 2, tw - 4, 20, 10, A(accent, 0.55f));
         for (int i = 0; i < 3; i++) {
-            int tx = x + 16 + i * tw;
-            boolean on = tab == i, hov = in(mx, my, tx, ty, tw, 22);
-            if (on) box(c, tx + 2, ty + 2, tw - 4, 18, 9, 0xFFFFFF, 0.14f);
-            else if (hov) box(c, tx + 2, ty + 2, tw - 4, 18, 9, 0xFFFFFF, 0.06f);
-            t(c, TABS[i], tx + (tw - Ui.width(TABS[i])) / 2, ty + 7, txt, on ? 1f : 0.6f);
+            int tx = x + 18 + i * tw;
+            boolean on = tab == i, hov = in(mx, my, tx, ty, tw, 24);
+            float w0 = on ? Ui.widthBold(TABS[i]) : Ui.width(TABS[i]);
+            int col = on ? A(0xFFFFFF, 1f) : A(txt, hov ? 0.9f : 0.6f);
+            if (on) Ui.bold(c, TABS[i], tx + (tw - w0) / 2f, ty + 8, col);
+            else Ui.text(c, TABS[i], tx + (tw - w0) / 2f, ty + 8, col);
         }
 
         // lista profili
         List<Profile> l = list();
         scroll = MathHelper.clamp(scroll, 0, Math.max(0, l.size() - VISIBLE));
-        int ly = y + 120;
+        int ly = y + LIST_Y;
         if (l.isEmpty()) {
-            String e1 = "Brak profili";
-            String e2 = "Wpisz nazwę i kliknij Zapisz";
-            t(c, e1, x + (W - Ui.width(e1)) / 2, ly + 46, txt, 0.7f);
-            t(c, e2, x + (W - Ui.width(e2)) / 2, ly + 60, txt, 0.4f);
+            Ui.icon(c, Ui.icon("folder"), x + W / 2f - 12, ly + 28, 24, A(muted, 0.6f));
+            String e1 = "Nie masz jeszcze profili", e2 = "Wpisz nazwę u góry i kliknij Zapisz";
+            Ui.bold(c, e1, x + (W - Ui.widthBold(e1)) / 2f, ly + 62, A(txt, 0.9f));
+            Ui.text(c, e2, x + (W - Ui.width(e2)) / 2f, ly + 76, A(muted, 1f));
         }
+        boolean bar = l.size() > VISIBLE;
         for (int r = 0; r < VISIBLE; r++) {
             int idx = scroll + r;
             if (idx >= l.size()) break;
             Profile pr = l.get(idx);
-            int ry = ly + r * ROWH;
-            int rx = x + 16, rw = W - 32 - (l.size() > VISIBLE ? 8 : 0);
-            boolean hov = in(mx, my, rx, ry, rw, ROWH - 4);
-            box(c, rx, ry, rw, ROWH - 4, 8, 0xFFFFFF, hov ? 0.10f : 0.05f);
-            star(c, rx + 9, ry + 9, pr.fav, in(mx, my, rx + 2, ry + 2, 22, ROWH - 8));
-            t(c, Ui.trim(pr.name, rw - 150, false), rx + 28, ry + 5, txt, 1f);
-            String sub = pr.loads + (pr.loads == 1 ? " wczytanie" : " wczytań") + "  ·  "
-                    + Profiles.ago(Math.max(pr.lastUsed, pr.created));
-            t(c, Ui.trim(sub, rw - 120, false), rx + 28, ry + 16, txt, 0.45f);
-            // przyciski po prawej: Kod, x
-            int dx = rx + rw - 22, cxk = dx - 44;
-            boolean hc = in(mx, my, cxk, ry + 4, 40, 16), hd = in(mx, my, dx, ry + 4, 18, 16);
-            box(c, cxk, ry + 4, 40, 16, 6, accent, hc ? 0.45f : (hov ? 0.22f : 0.10f));
-            t(c, "Kod", cxk + (40 - Ui.width("Kod")) / 2, ry + 8, txt, hov ? 1f : 0.6f);
-            box(c, dx, ry + 4, 18, 16, 6, BAD, hd ? 0.55f : (hov ? 0.20f : 0.08f));
-            t(c, "x", dx + (18 - Ui.width("x")) / 2, ry + 8, txt, hov ? 1f : 0.6f);
+            int ry = ly + r * ROWH, rx = x + 18, rw = W - 36 - (bar ? 8 : 0), rh = ROWH - 4;
+            boolean hov = in(mx, my, rx, ry, rw, rh);
+            Ui.rrect(c, rx, ry, rw, rh, 9, A(0xFFFFFF, hov ? 0.08f : 0.04f));
+            Ui.outline(c, rx, ry, rw, rh, 9, A(hov ? accent : 0xFFFFFF, hov ? 0.5f : 0.07f));
+            boolean hstar = in(mx, my, rx + 2, ry + 2, 24, rh - 4);
+            Ui.icon(c, Ui.icon("star"), rx + 10, ry + 9, 13, pr.fav ? A(GOLD, 1f) : A(0xFFFFFF, hstar ? 0.55f : 0.18f));
+            int dxT = rx + rw - 30, dxC = dxT - 28;
+            Ui.bold(c, Ui.trim(pr.name, dxC - rx - 40, true), rx + 32, ry + 6, A(txt, 1f));
+            String sub = pr.loads + (pr.loads == 1 ? " wczytanie" : " wczytań") + "  •  " + Profiles.ago(Math.max(pr.lastUsed, pr.created));
+            Ui.text(c, Ui.trim(sub, dxC - rx - 40, false), rx + 32, ry + 18, A(muted, 1f));
+            boolean hc = in(mx, my, dxC, ry + 5, 22, 22), hd = in(mx, my, dxT, ry + 5, 22, 22);
+            ghost(c, dxC, ry + 5, 22, 22, "copy", null, accent, hc, false);
+            ghost(c, dxT, ry + 5, 22, 22, "trash", null, BAD, hd, false);
         }
-        if (l.size() > VISIBLE) {
+        if (bar) {
             int th = VISIBLE * ROWH - 4, kh = Math.max(14, th * VISIBLE / l.size());
             int kyy = ly + (th - kh) * scroll / Math.max(1, l.size() - VISIBLE);
-            c.fill(x + W - 22, ly, x + W - 19, ly + th, Gfx.argb(0xFFFFFF, 0.07f * fade));
-            c.fill(x + W - 22, kyy, x + W - 19, kyy + kh, Gfx.argb(accent, 0.8f * fade));
+            Ui.rrect(c, x + W - 22, ly, 3, th, 1.5f, A(0xFFFFFF, 0.06f));
+            Ui.rrect(c, x + W - 22, kyy, 3, kh, 1.5f, A(accent, 0.85f));
+        }
+
+        // status
+        if (!status.isEmpty()) {
+            int sy = y + FOOT_Y - 20;
+            Ui.circle(c, x + 22, sy + 4.5f, 2.5f, A(statusColor, 1f));
+            Ui.text(c, Ui.trim(status, W - 50, false), x + 30, sy, A(statusColor, 1f));
         }
 
         // stopka
-        int fy = y + H - 36;
-        c.fill(x + 16, fy - 6, x + W - 16, fy - 5, Gfx.argb(0xFFFFFF, 0.07f * fade));
-        String[] fl = {"Cofnij", "Kopiuj kod", "Wklej kod", "Domyślne"};
-        int fw = (W - 32 - 3 * 6) / 4;
+        int fy = y + FOOT_Y;
+        Ui.rrect(c, x + 18, fy - 8, W - 36, 0.5f, 0, A(0xFFFFFF, 0.07f));
+        int fw = (W - 36 - 3 * 6) / 4;
         for (int i = 0; i < 4; i++) {
-            int fx = x + 16 + i * (fw + 6);
+            int fx = x + 18 + i * (fw + 6);
             boolean dis = i == 0 && !Profiles.canUndo();
-            boolean hov = !dis && in(mx, my, fx, fy, fw, 24);
-            box(c, fx, fy, fw, 24, 8, i == 3 ? BAD : accent, dis ? 0.05f : (hov ? 0.40f : 0.18f));
-            t(c, fl[i], fx + (fw - Ui.width(fl[i])) / 2, fy + 8, txt, dis ? 0.35f : 1f);
+            ghost(c, fx, fy, fw, 24, FOOT_IC[i], FOOT[i], i == 3 ? BAD : accent, !dis && in(mx, my, fx, fy, fw, 24), dis);
         }
 
         c.getMatrices().pop();
@@ -274,36 +292,36 @@ public class ConfigScreen extends Screen {
         if (button != 0) return true;
         int x = ox(), y = oy();
 
-        if (in(mx, my, x + W - 34, y + 12, 22, 22)) { close(); return true; }
+        if (in(mx, my, x + W - 40, y + 16, 24, 24)) { close(); return true; }
         if (!in(mx, my, x, y, W, H)) { close(); return true; }
 
-        int ix = x + 16, iy = y + 54, iw = W - 32 - 76, ih = 24;
+        int ix = x + 18, iy = y + IN_Y, iw = W - 36 - 96, ih = 28;
         focus = in(mx, my, ix, iy, iw, ih);
         if (focus) return true;
-        if (in(mx, my, x + W - 16 - 68, iy, 68, ih)) { doSave(); return true; }
+        if (in(mx, my, x + W - 18 - 88, iy, 88, ih)) { doSave(); return true; }
 
-        int ty = y + 88, tw = (W - 32) / 3;
+        int ty = y + TAB_Y, tw = (W - 36) / 3;
         for (int i = 0; i < 3; i++) {
-            if (in(mx, my, x + 16 + i * tw, ty, tw, 22)) { tab = i; scroll = 0; return true; }
+            if (in(mx, my, x + 18 + i * tw, ty, tw, 24)) { tab = i; scroll = 0; return true; }
         }
 
         List<Profile> l = list();
-        int ly = y + 120;
+        int ly = y + LIST_Y;
+        boolean bar = l.size() > VISIBLE;
         for (int r = 0; r < VISIBLE; r++) {
             int idx = scroll + r;
             if (idx >= l.size()) break;
             Profile pr = l.get(idx);
-            int ry = ly + r * ROWH;
-            int rx = x + 16, rw = W - 32 - (l.size() > VISIBLE ? 8 : 0);
-            if (!in(mx, my, rx, ry, rw, ROWH - 4)) continue;
-            int dx = rx + rw - 22, cxk = dx - 44;
-            if (in(mx, my, dx, ry + 4, 18, 16)) {
+            int ry = ly + r * ROWH, rx = x + 18, rw = W - 36 - (bar ? 8 : 0), rh = ROWH - 4;
+            if (!in(mx, my, rx, ry, rw, rh)) continue;
+            int dxT = rx + rw - 30, dxC = dxT - 28;
+            if (in(mx, my, dxT, ry + 5, 22, 22)) {
                 Profiles.delete(pr);
                 setStatus("Usunięto " + pr.name, true);
-            } else if (in(mx, my, cxk, ry + 4, 40, 16)) {
+            } else if (in(mx, my, dxC, ry + 5, 22, 22)) {
                 client.keyboard.setClipboard(pr.code);
                 setStatus("Skopiowano kod: " + pr.name + " (" + pr.code.length() + " znaków)", true);
-            } else if (in(mx, my, rx + 2, ry + 2, 22, ROWH - 8)) {
+            } else if (in(mx, my, rx + 2, ry + 2, 24, rh - 4)) {
                 pr.fav = !pr.fav;
                 Profiles.save();
             } else {
@@ -312,9 +330,9 @@ public class ConfigScreen extends Screen {
             return true;
         }
 
-        int fy = y + H - 36, fw = (W - 32 - 3 * 6) / 4;
+        int fy = y + FOOT_Y, fw = (W - 36 - 3 * 6) / 4;
         for (int i = 0; i < 4; i++) {
-            if (in(mx, my, x + 16 + i * (fw + 6), fy, fw, 24)) {
+            if (in(mx, my, x + 18 + i * (fw + 6), fy, fw, 24)) {
                 if (i == 0 && !Profiles.canUndo()) return true;
                 doFooter(i);
                 return true;

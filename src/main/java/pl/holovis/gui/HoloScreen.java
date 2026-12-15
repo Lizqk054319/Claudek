@@ -1417,7 +1417,7 @@ public class HoloScreen extends Screen {
     /** Opis modułu: linijki łączone w akapit i zawijane do szerokości. */
     private class InfoSet extends Setting {
         final String text;
-        List<net.minecraft.text.OrderedText> wrapped = List.of();
+        List<String> wrapped = List.of();
         int wrappedW = -1;
         InfoSet(String... l) { text = String.join(" ", l).replace("  ", " "); }
         private void wrap() {
@@ -1431,7 +1431,7 @@ public class HoloScreen extends Screen {
             int col = argb(C_MUTED, 1f);
             if ((col >>> 24) < 6) return;
             for (int i = 0; i < wrapped.size(); i++)
-                c.drawText(textRenderer, wrapped.get(i), x, y + i * 10, col, false);
+                Ui.text(c, wrapped.get(i), x, y + i * 10, col);
         }
     }
 }

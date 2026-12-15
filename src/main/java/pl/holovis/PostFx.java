@@ -200,7 +200,7 @@ public final class PostFx {
                             float mu = dot(rw, uSun.xyz);
                             float g = 0.72;
                             float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
-                            vec3 fogC = uHaze.rgb + uSunCol.rgb * (phase * 0.045 * uHeight.z * uSun.w);
+                            vec3 fogC = uHaze.rgb + uSunCol.rgb * (phase * 0.032 * uHeight.z * uSun.w);
                             c = mix(c, min(fogC, vec3(1.0)), clamp(f, 0.0, 0.9));
                         }
                     }
@@ -778,7 +778,7 @@ public final class PostFx {
                 GL20.glUniform4f(uSunCol, e.sunR, e.sunG, e.sunB, 0f);
                 GL20.glUniformMatrix3fv(uViewInv, false, e.viewInv);
                 float bk = MathHelper.clamp(cfg.bloomIntensity, 0f, 1f) * BLOOM_GAIN;
-                GL20.glUniform4f(uFx, bk, vig, sharp, e.raysK * 0.6f);
+                GL20.glUniform4f(uFx, bk, vig, sharp, e.raysK * 0.45f);
                 bindUnit(3, rays ? raysTex : 0);
                 pass(5, curTex, bloom ? upTex[0] : curTex, w, h);
                 bindUnit(2, 0);
@@ -815,7 +815,7 @@ public final class PostFx {
     /** Waga szerszych poziomów bloomu przy powiększaniu. */
     static final float BLOOM_SPREAD = 1.35f;
     /** Moc bloomu przy suwaku 100%. */
-    static final float BLOOM_GAIN = 0.8f;
+    static final float BLOOM_GAIN = 0.6f;
 
     /** Bloom: jasne miejsca od razu na 1/4, zmniejszenia do 1/2^n, powiększenia z sumowaniem. Wynik w upTex[0] (1/4). */
     private static int bloomChain(HoloConfig cfg, int w, int h) {
