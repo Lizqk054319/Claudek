@@ -296,19 +296,26 @@ public class HoloVisClient implements ClientModInitializer {
             }
         });
 
-        WorldRenderEvents.AFTER_ENTITIES.register(HitboxRenderer::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(KillEffects::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(TargetEsp::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(DamageNumbers::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(HitColor::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(Halo::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(CustomNametag::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(JumpCircles::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(WorldParticles::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(TargetHud::project);
-        WorldRenderEvents.BEFORE_ENTITIES.register(PostFx::onBeforeEntities);
-        WorldRenderEvents.END.register(PostFx::onWorldEnd);
-        HudRenderCallback.EVENT.register(HudRenderer::render);
-        HudRenderCallback.EVENT.register(pl.holovis.net.MessageToasts::renderHud);
+        // każda funkcja mierzona wbudowanym profilerem (menu Client → Wydajność, /kosa diag)
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.HITBOX, () -> HitboxRenderer.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.KILL, () -> KillEffects.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.TARGET_FX, () -> TargetEsp.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.DMG, () -> DamageNumbers.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.HITCOLOR, () -> HitColor.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.HALO, () -> Halo.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.NAMETAG, () -> CustomNametag.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.JUMP, () -> JumpCircles.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.PARTICLES, () -> WorldParticles.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.TARGET_PROJ, () -> TargetHud.project(c)));
+        WorldRenderEvents.BEFORE_ENTITIES.register(c -> Perf.run(Perf.POSTFX_PRE, () -> PostFx.onBeforeEntities(c)));
+        WorldRenderEvents.END.register(c -> Perf.run(Perf.POSTFX, () -> PostFx.onWorldEnd(c)));
+        HudRenderCallback.EVENT.register((d, t) -> Perf.run(Perf.HUD, () -> {
+            HudRenderer.render(d, t);
+            LowHp.render(d);
+        }));
+        HudRenderCallback.EVENT.register((d, t) -> {
+            Perf.run(Perf.TOASTS, () -> pl.holovis.net.MessageToasts.renderHud(d, t));
+            Perf.frame();
+        });
     }
 }

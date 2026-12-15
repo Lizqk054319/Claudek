@@ -21,7 +21,7 @@ public final class HudRenderer {
     private HudRenderer() {}
 
     public enum Element {
-        WATERMARK("Watermark"), COORDS("Koordynaty"), SPOTIFY("Spotify"), TARGET("TargetHUD"), COOLDOWNS("Cooldowns"), POTIONS("Potions"), ARMOR("Armor Status");
+        WATERMARK("Watermark"), COORDS("Koordynaty"), SPOTIFY("Spotify"), TARGET("TargetHUD"), COOLDOWNS("Cooldowns"), POTIONS("Potions"), ARMOR("Armor Status"), KEYS("Keystrokes");
         public final String label;
         Element(String l) { label = l; }
     }
@@ -31,11 +31,12 @@ public final class HudRenderer {
         return switch (e) {
             case WATERMARK -> c.watermark;
             case COORDS -> c.coords;
-            case SPOTIFY -> c.spotify || c.ytMusic;
+            case SPOTIFY -> c.spotify;
             case TARGET -> c.targetHud;
             case COOLDOWNS -> c.cooldowns;
             case POTIONS -> c.potions;
             case ARMOR -> c.armorStatus;
+            case KEYS -> c.keystrokes;
         };
     }
 
@@ -49,6 +50,7 @@ public final class HudRenderer {
             case COOLDOWNS -> new float[]{c.cdX, c.cdY};
             case POTIONS -> new float[]{c.poX, c.poY};
             case ARMOR -> new float[]{c.arX, c.arY};
+            case KEYS -> new float[]{c.ksX, c.ksY};
         };
     }
 
@@ -62,6 +64,7 @@ public final class HudRenderer {
             case COOLDOWNS -> { c.cdX = x; c.cdY = y; }
             case POTIONS -> { c.poX = x; c.poY = y; }
             case ARMOR -> { c.arX = x; c.arY = y; }
+            case KEYS -> { c.ksX = x; c.ksY = y; }
         }
     }
 
@@ -74,6 +77,8 @@ public final class HudRenderer {
         c.cdX = 0.01f; c.cdY = 0.30f;
         c.poX = 0.01f; c.poY = 0.45f;
         c.arX = 0.80f; c.arY = 0.88f;
+        c.ksX = 0.01f; c.ksY = 0.62f;
+        c.ksScale = 1f;
         c.wmScale = c.coScale = c.spScale = c.spCardScale = c.tgScale = c.cdScale = c.poScale = c.arScale = 1f;
     }
 
@@ -89,6 +94,7 @@ public final class HudRenderer {
             case COOLDOWNS -> c.cdScale;
             case POTIONS -> c.poScale;
             case ARMOR -> c.arScale;
+            case KEYS -> c.ksScale;
         };
         return MathHelper.clamp(s, MIN_SCALE, MAX_SCALE);
     }
@@ -104,6 +110,7 @@ public final class HudRenderer {
             case COOLDOWNS -> c.cdScale = s;
             case POTIONS -> c.poScale = s;
             case ARMOR -> c.arScale = s;
+            case KEYS -> c.ksScale = s;
         }
     }
 
@@ -148,51 +155,57 @@ public final class HudRenderer {
         return w;
     }
 
-    // ---- Spotify: ciemna pigułka [ikona] nazwa piosenki [equalizer] ----
-    private static final int SP_H = 20, SP_MAX_TEXT = 140;
+    // ---- Spotify: karta [okładka-ikona] tytuł / wykonawca [equalizer], pasek postępu na dole ----
+    private static final int SP_W = 196, SP_H = 36;
 
     private static String spotifyText() {
-        if (!Spotify.running) return (HoloConfig.get().ytMusic && !HoloConfig.get().spotify) ? "YT Music" : "Spotify";
+        if (!Spotify.running) return "Spotify";
         if (!Spotify.title.isEmpty()) return Spotify.title;
         return Spotify.track.isEmpty() ? "Pauza" : Spotify.track;
     }
 
-    private static int spotifyWidth(TextRenderer tr) {
-        String t = Ui.trim(spotifyText(), SP_MAX_TEXT, false);
-        return 6 + 14 + 6 + Ui.width(t) + 8 + 14 + 7;
-    }
+    private static int spotifyWidth(TextRenderer tr) { return SP_W; }
 
     private static void drawSpotify(DrawContext ctx, int x, int y) {
-        MinecraftClient mc = MinecraftClient.getInstance();
         HoloConfig cfg = HoloConfig.get();
-        TextRenderer tr = mc.textRenderer;
         int c1 = cfg.spColor.rgb();
         int c2 = cfg.spGradient ? cfg.spColor2.rgb() : c1;
-        String t = Ui.trim(spotifyText(), SP_MAX_TEXT, false);
-        int w = spotifyWidth(tr);
+        int w = SP_W, h = SP_H;
 
-        Gfx.rrect(ctx, x - 1, y - 1, w + 2, SP_H + 2, 9, Gfx.argb(0xFFFFFF, 0.10f));
-        Gfx.rrect(ctx, x, y, w, SP_H, 8, 0xF2101018);
+        Ui.rrect(ctx, x, y, w, h, 10, 0xE60B0B11);
+        Ui.rrectH(ctx, x, y, w, h, 10, Gfx.argb(c1, 0.10f), Gfx.argb(c1, 0f));
+        Ui.outline(ctx, x, y, w, h, 10, 0x14FFFFFF);
 
-        // ikona nutki w małym kwadracie
-        int ix = x + 5, iy = y + 3;
-        Gfx.rrect(ctx, ix, iy, 14, 14, 4, Spotify.fromBrowser ? Gfx.argb(0xFF2D2D, 0.55f) : Gfx.argb(c1, 0.22f));
-        int nc = 0xFFE8EEF8;
-        ctx.fill(ix + 5, iy + 3, ix + 6, iy + 10, nc);
-        ctx.fill(ix + 10, iy + 2, ix + 11, iy + 9, nc);
-        ctx.fill(ix + 5, iy + 3, ix + 11, iy + 5, nc);
-        Gfx.circle(ctx, ix + 4, iy + 10, 2, nc);
-        Gfx.circle(ctx, ix + 9, iy + 9, 2, nc);
+        // kafelek z nutą
+        Ui.rrectV(ctx, x + 6, y + 6, 24, 24, 7, Gfx.argb(c1, 0.95f), Gfx.argb(c2 == c1 ? Gfx.mix(c1, 0x000000, 0.35f) : c2, 0.95f));
+        Ui.icon(ctx, Ui.icon("music"), x + 12, y + 12, 12, 0xF0FFFFFF);
 
-        Ui.text(ctx, t, x + 6 + 14 + 6, y + 6, 0xFFE8EEF8, false);
+        // tytuł i wykonawca
+        int tx = x + 38, maxW = w - 38 - 34;
+        String title = spotifyText();
+        String sub = !Spotify.running ? "Nie wykryto aplikacji" : (Spotify.playing ? Spotify.artist : "Pauza");
+        if (sub == null || sub.isEmpty()) sub = Spotify.playing ? "Odtwarzanie" : "Pauza";
+        Ui.bold(ctx, Ui.trim(title, maxW, true), tx, y + 7, 0xFFF4F2FA);
+        Ui.text(ctx, Ui.trim(sub, maxW, false), tx, y + 18, 0xFF8B88A3);
 
-        // equalizer po prawej (rusza się, gdy gra muzyka)
-        int bx = x + w - 7 - 14;
-        double tm = Util.getMeasuringTimeMs() / 1000.0;
-        for (int i = 0; i < 4; i++) {
-            int h = Spotify.playing ? 3 + (int) (Math.abs(Math.sin(tm * (3.1 + i * 0.7) + i * 1.9)) * 8) : 3;
-            int col = 0xFF000000 | Gfx.mix(c1, c2, i / 3f);
-            Gfx.rrect(ctx, bx + i * 4, y + SP_H - 4 - h, 2, h, 1, col);
+        // equalizer albo pauza
+        int bx = x + w - 26;
+        if (Spotify.playing) {
+            double tm = Util.getMeasuringTimeMs() / 1000.0;
+            for (int i = 0; i < 4; i++) {
+                float bh = 3f + (float) Math.abs(Math.sin(tm * (3.1 + i * 0.7) + i * 1.9)) * 10f;
+                Ui.rrect(ctx, bx + i * 4.5f, y + 24 - bh, 2.5f, bh, 1.25f, 0xFF000000 | Gfx.mix(c1, c2, i / 3f));
+            }
+        } else {
+            Ui.icon(ctx, Ui.icon("pause"), bx + 2, y + 12, 11, 0x998B88A3);
+        }
+
+        // postęp utworu
+        if (Spotify.running && Spotify.durMs > 0) {
+            float r = MathHelper.clamp(Spotify.position() / (float) Spotify.durMs, 0f, 1f);
+            float px = x + 38, pw = w - 38 - 10, py = y + h - 5;
+            Ui.rrect(ctx, px, py, pw, 2f, 1f, 0x1FFFFFFF);
+            if (r > 0.005f) Ui.rrectH(ctx, px, py, Math.max(2f, pw * r), 2f, 1f, 0xFF000000 | c1, 0xFF000000 | c2);
         }
     }
 
@@ -202,6 +215,7 @@ public final class HudRenderer {
         if (e == Element.COOLDOWNS) return Cooldowns.size();
         if (e == Element.POTIONS) return PotionsHud.size();
         if (e == Element.ARMOR) return ArmorHud.size();
+        if (e == Element.KEYS) return Keystrokes.size();
         TextRenderer tr = MinecraftClient.getInstance().textRenderer;
         if (e == Element.SPOTIFY) return new int[]{spotifyWidth(tr), SP_H};
         return new int[]{totalWidth(tr, parts(e)), 12};
@@ -238,6 +252,7 @@ public final class HudRenderer {
         if (e == Element.COOLDOWNS) { Cooldowns.draw(ctx, x, y, preview); return; }
         if (e == Element.POTIONS) { PotionsHud.draw(ctx, x, y, preview); return; }
         if (e == Element.ARMOR) { ArmorHud.draw(ctx, x, y, preview); return; }
+        if (e == Element.KEYS) { Keystrokes.draw(ctx, x, y, preview); return; }
         if (e == Element.SPOTIFY) { drawSpotify(ctx, x, y); return; }
         MinecraftClient mc = MinecraftClient.getInstance();
         HoloConfig cfg = HoloConfig.get();

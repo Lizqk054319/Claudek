@@ -64,10 +64,19 @@ public final class Ui {
     //  Kształty
     // =====================================================================
 
-    // Wygładzone koła i pierścienie jako tekstury (liczone raz dla danego promienia w pikselach ekranu).
-    // Zaokrąglony prostokąt = 4 ćwiartki koła + 3 prostokąty, czyli kilka operacji zamiast setek pikseli.
-    private static final java.util.Map<Integer, Identifier> DISCS = new java.util.HashMap<>();
-    private static final java.util.Map<Integer, Identifier> RINGS = new java.util.HashMap<>();
+    // ---------------------------------------------------------------------
+    //  Atlas UI: jedna tekstura z białym polem oraz wygładzonymi kołami i pierścieniami (liczonymi raz
+    //  dla danego promienia w pikselach ekranu). Wszystkie kształty to czworokąty z tej jednej tekstury,
+    //  więc cały element rysuje się jedną operacją i nic nie zmienia kolejności (tło nie przykrywa liter).
+    // ---------------------------------------------------------------------
+    private static final int AT = 1024;
+    private static final Identifier ATLAS_ID = Identifier.of("holovis", "dyn/ui_atlas");
+    private static net.minecraft.client.texture.NativeImage atlasImg;
+    private static net.minecraft.client.texture.NativeImageBackedTexture atlasTex;
+    private static boolean atlasDirty;
+    private static int apX = 8, apY = 0, apRow = 0;
+    private static final java.util.Map<Integer, int[]> REGIONS = new java.util.HashMap<>();   // klucz: R*2 + (pierścień?1:0)
+    private static final float WU = 2f / AT, WV = 2f / AT;   // środek białego pola 4x4 w (0,0)
 
     private static float coverage(float R, float px, float py) {
         // 4x4 próbki na piksel: dokładne wygładzenie krawędzi
@@ -79,40 +88,63 @@ public final class Ui {
         return in / 16f;
     }
 
-    private static Identifier makeTex(String name, int n, java.util.function.IntBinaryOperator alphaAt) {
-        net.minecraft.client.texture.NativeImage img = new net.minecraft.client.texture.NativeImage(n, n, false);
-        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) img.setColorArgb(x, y, (alphaAt.applyAsInt(x, y) << 24) | 0xFFFFFF);
-        Identifier id = Identifier.of("holovis", "dyn/" + name);
-        MinecraftClient.getInstance().getTextureManager().registerTexture(id, new net.minecraft.client.texture.NativeImageBackedTexture(img));
-        return id;
+    private static void ensureAtlas() {
+        if (atlasImg != null) return;
+        atlasImg = new net.minecraft.client.texture.NativeImage(AT, AT, false);
+        for (int y = 0; y < AT; y++) for (int x = 0; x < AT; x++) atlasImg.setColorArgb(x, y, x < 4 && y < 4 ? 0xFFFFFFFF : 0x00FFFFFF);
+        atlasTex = new net.minecraft.client.texture.NativeImageBackedTexture(atlasImg);
+        MinecraftClient.getInstance().getTextureManager().registerTexture(ATLAS_ID, atlasTex);
+        apX = 8; apY = 0; apRow = 4;
     }
 
-    private static Identifier disc(int R) {
-        return DISCS.computeIfAbsent(R, k -> makeTex("disc_" + k, 2 * k,
-                (x, y) -> Math.round(coverage(k, x, y) * 255f)));
+    /** Obszar atlasu z kołem (ring=false) albo pierścieniem 1 px (ring=true) o promieniu R: {x, y, rozmiar}. */
+    private static int[] region(int R, boolean ring) {
+        ensureAtlas();
+        R = Math.max(1, Math.min(R, 120));
+        final int RR = R;
+        return REGIONS.computeIfAbsent(R * 2 + (ring ? 1 : 0), k -> {
+            int n = 2 * RR;
+            if (apX + n + 1 > AT) { apX = 0; apY += apRow + 1; apRow = 0; }
+            if (apY + n + 1 > AT) return null;     // atlas pełny (bardzo rzadkie): kształt bez zaokrągleń
+            int ox = apX, oy = apY;
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+                float a = coverage(RR, x, y);
+                if (ring) a = Math.max(0f, a - (RR > 1 ? coverage(RR - 1, x - 1, y - 1) : 0f));
+                atlasImg.setColorArgb(ox + x, oy + y, (Math.round(a * 255f) << 24) | 0xFFFFFF);
+            }
+            apX += n + 1;
+            apRow = Math.max(apRow, n);
+            atlasDirty = true;
+            return new int[]{ox, oy, n};
+        });
     }
 
-    private static Identifier ring(int R) {
-        return RINGS.computeIfAbsent(R, k -> makeTex("ring_" + k, 2 * k, (x, y) -> {
-            float outer = coverage(k, x, y);
-            float inner = k > 1 ? coverage(k - 1, x - 1, y - 1) : 0f;
-            return Math.round(Math.max(0f, outer - inner) * 255f);
-        }));
+    private static net.minecraft.client.render.VertexConsumer vc(DrawContext c) {
+        if (atlasDirty) { atlasTex.upload(); atlasDirty = false; }
+        return ((pl.holovis.mixin.DrawContextAccessor) c).holovis$vertexConsumers().getBuffer(RenderLayer.getGuiTextured(ATLAS_ID));
     }
 
-    private static void quad(DrawContext c, Identifier tex, int x, int y, int u, int v, int w, int h, int texSize, int argb) {
-        if (w <= 0 || h <= 0) return;
-        c.drawTexture(RenderLayer::getGuiTextured, tex, x, y, (float) u, (float) v, w, h, texSize, texSize, argb);
-    }
-
-    /** Poziomy gradient prostokąta (obrócony pionowy fillGradient = jedna operacja). */
-    private static void hgrad(DrawContext c, int x0, int y0, int x1, int y1, int left, int right) {
+    /** Czworokąt z atlasu: kolory w rogach (lewy-górny, prawy-górny, prawy-dolny, lewy-dolny). */
+    private static void q(net.minecraft.client.render.VertexConsumer v, org.joml.Matrix4f m, float x0, float y0, float x1, float y1,
+                          float u0, float v0, float u1, float v1, int tl, int tr, int br, int bl) {
         if (x1 <= x0 || y1 <= y0) return;
-        c.getMatrices().push();
-        c.getMatrices().translate(x0, y1, 0f);
-        c.getMatrices().multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotation((float) (-Math.PI / 2)));
-        c.fillGradient(0, 0, y1 - y0, x1 - x0, left, right);
-        c.getMatrices().pop();
+        v.vertex(m, x0, y0, 0f).texture(u0, v0).color(tl);
+        v.vertex(m, x0, y1, 0f).texture(u0, v1).color(bl);
+        v.vertex(m, x1, y1, 0f).texture(u1, v1).color(br);
+        v.vertex(m, x1, y0, 0f).texture(u1, v0).color(tr);
+    }
+
+    private static void solid(net.minecraft.client.render.VertexConsumer v, org.joml.Matrix4f m, float x0, float y0, float x1, float y1,
+                              int tl, int tr, int br, int bl) {
+        q(v, m, x0, y0, x1, y1, WU, WV, WU, WV, tl, tr, br, bl);
+    }
+
+    /** Ćwiartka koła/pierścienia z atlasu: qx,qy = 0/1 (lewa/prawa, górna/dolna połowa). */
+    private static void corner(net.minecraft.client.render.VertexConsumer v, org.joml.Matrix4f m, int[] rg, int x, int y, int R,
+                               int qx, int qy, int col) {
+        float u0 = (rg[0] + qx * R) / (float) AT, v0 = (rg[1] + qy * R) / (float) AT;
+        float u1 = u0 + R / (float) AT, v1 = v0 + R / (float) AT;
+        q(v, m, x, y, x + R, y + R, u0, v0, u1, v1, col, col, col, col);
     }
 
     /** Zaokrąglony prostokąt w jednolitym kolorze (ARGB). */
@@ -134,19 +166,24 @@ public final class Ui {
     public static void outline(DrawContext c, float x, float y, float w, float h, float r, int argb) {
         if ((argb >>> 24) == 0 || w <= 0 || h <= 0) return;
         pxBegin(c);
-        int X = PX(x) - 1, Y = PY(y) - 1;
-        int W = PX(x + w) + 1 - X, H = PY(y + h) + 1 - Y;
-        int R = Math.max(1, Math.min(Math.round(r * pxSX) + 1, Math.min(W, H) / 2));
         try {
-            Identifier t = ring(R);
-            quad(c, t, X, Y, 0, 0, R, R, 2 * R, argb);
-            quad(c, t, X + W - R, Y, R, 0, R, R, 2 * R, argb);
-            quad(c, t, X, Y + H - R, 0, R, R, R, 2 * R, argb);
-            quad(c, t, X + W - R, Y + H - R, R, R, R, R, 2 * R, argb);
-            c.fill(X + R, Y, X + W - R, Y + 1, argb);
-            c.fill(X + R, Y + H - 1, X + W - R, Y + H, argb);
-            c.fill(X, Y + R, X + 1, Y + H - R, argb);
-            c.fill(X + W - 1, Y + R, X + W, Y + H - R, argb);
+            int X = PX(x) - 1, Y = PY(y) - 1;
+            int W = PX(x + w) + 1 - X, H = PY(y + h) + 1 - Y;
+            int R = Math.max(1, Math.min(Math.round(r * pxSX) + 1, Math.min(W, H) / 2));
+            int[] rg = region(R, true);
+            org.joml.Matrix4f m = c.getMatrices().peek().getPositionMatrix();
+            net.minecraft.client.render.VertexConsumer v = vc(c);
+            if (rg == null) R = 0;
+            if (R > 0) {
+                corner(v, m, rg, X, Y, R, 0, 0, argb);
+                corner(v, m, rg, X + W - R, Y, R, 1, 0, argb);
+                corner(v, m, rg, X, Y + H - R, R, 0, 1, argb);
+                corner(v, m, rg, X + W - R, Y + H - R, R, 1, 1, argb);
+            }
+            solid(v, m, X + R, Y, X + W - R, Y + 1, argb, argb, argb, argb);
+            solid(v, m, X + R, Y + H - 1, X + W - R, Y + H, argb, argb, argb, argb);
+            solid(v, m, X, Y + R, X + 1, Y + H - R, argb, argb, argb, argb);
+            solid(v, m, X + W - 1, Y + R, X + W, Y + H - R, argb, argb, argb, argb);
         } finally {
             pxEnd(c);
         }
@@ -156,10 +193,15 @@ public final class Ui {
     public static void circle(DrawContext c, float cx, float cy, float r, int argb) {
         if ((argb >>> 24) == 0 || r <= 0) return;
         pxBegin(c);
-        int R = Math.max(1, Math.round(r * pxSX));
-        int X = PX(cx) - R, Y = PY(cy) - R;
         try {
-            quad(c, disc(R), X, Y, 0, 0, 2 * R, 2 * R, 2 * R, argb);
+            int R = Math.max(1, Math.round(r * pxSX));
+            int X = PX(cx) - R, Y = PY(cy) - R;
+            int[] rg = region(R, false);
+            org.joml.Matrix4f m = c.getMatrices().peek().getPositionMatrix();
+            net.minecraft.client.render.VertexConsumer v = vc(c);
+            if (rg == null) { solid(v, m, X, Y, X + 2 * R, Y + 2 * R, argb, argb, argb, argb); return; }
+            float u0 = rg[0] / (float) AT, v0 = rg[1] / (float) AT, u1 = (rg[0] + 2 * R) / (float) AT, v1 = (rg[1] + 2 * R) / (float) AT;
+            q(v, m, X, Y, X + 2 * R, Y + 2 * R, u0, v0, u1, v1, argb, argb, argb, argb);
         } finally {
             pxEnd(c);
         }
@@ -169,38 +211,39 @@ public final class Ui {
     private static void shape(DrawContext c, float x, float y, float w, float h, float r, int c1, int c2, int mode) {
         if (w <= 0 || h <= 0 || ((c1 >>> 24) == 0 && (c2 >>> 24) == 0)) return;
         pxBegin(c);
-        int X = PX(x), Y = PY(y);
-        int W = Math.max(1, PX(x + w) - X), H = Math.max(1, PY(y + h) - Y);
-        int R = Math.max(0, Math.min(Math.round(r * pxSX), Math.min(W, H) / 2));
         try {
-            if (R == 0) {
-                if (mode == 1) hgrad(c, X, Y, X + W, Y + H, c1, c2);
-                else if (mode == 2) c.fillGradient(X, Y, X + W, Y + H, c1, c2);
-                else c.fill(X, Y, X + W, Y + H, c1);
-                return;
+            int X = PX(x), Y = PY(y);
+            int W = Math.max(1, PX(x + w) - X), H = Math.max(1, PY(y + h) - Y);
+            int R = Math.max(0, Math.min(Math.round(r * pxSX), Math.min(W, H) / 2));
+            int[] rg = R > 0 ? region(R, false) : null;
+            if (rg == null) R = 0;
+            org.joml.Matrix4f m = c.getMatrices().peek().getPositionMatrix();
+            net.minecraft.client.render.VertexConsumer v = vc(c);
+            // kolor w punkcie (fx, fy) w ułamkach prostokąta
+            int x0 = X, x1 = X + W, y0 = Y, y1 = Y + H;
+            float fr = W <= 0 ? 0 : R / (float) W, fb = H <= 0 ? 0 : R / (float) H;
+            int L = c1, Rr = mode == 1 ? c2 : c1, T = c1, B = mode == 2 ? c2 : c1;
+            int cl = mode == 1 ? lerp(c1, c2, fr) : c1, cr = mode == 1 ? lerp(c1, c2, 1f - fr) : c1;
+            int ct = mode == 2 ? lerp(c1, c2, fb) : c1, cb = mode == 2 ? lerp(c1, c2, 1f - fb) : c1;
+            if (R > 0) {
+                corner(v, m, rg, x0, y0, R, 0, 0, mode == 1 ? L : T);
+                corner(v, m, rg, x1 - R, y0, R, 1, 0, mode == 1 ? Rr : T);
+                corner(v, m, rg, x0, y1 - R, R, 0, 1, mode == 1 ? L : B);
+                corner(v, m, rg, x1 - R, y1 - R, R, 1, 1, mode == 1 ? Rr : B);
             }
-            Identifier d = disc(R);
-            int tl = c1, tr = mode == 1 ? c2 : c1, bl = mode == 2 ? c2 : c1, br = mode == 0 ? c1 : c2;
-            quad(c, d, X, Y, 0, 0, R, R, 2 * R, tl);
-            quad(c, d, X + W - R, Y, R, 0, R, R, 2 * R, tr);
-            quad(c, d, X, Y + H - R, 0, R, R, R, 2 * R, bl);
-            quad(c, d, X + W - R, Y + H - R, R, R, R, R, 2 * R, br);
-            if (mode == 0) {
-                c.fill(X + R, Y, X + W - R, Y + R, c1);
-                c.fill(X, Y + R, X + W, Y + H - R, c1);
-                c.fill(X + R, Y + H - R, X + W - R, Y + H, c1);
-            } else if (mode == 1) {
-                float t0 = R / (float) W, t1 = (W - R) / (float) W;
-                int a = lerp(c1, c2, t0), b = lerp(c1, c2, t1);
-                c.fill(X, Y + R, X + R, Y + H - R, c1);
-                c.fill(X + W - R, Y + R, X + W, Y + H - R, c2);
-                hgrad(c, X + R, Y, X + W - R, Y + H, a, b);
+            if (mode == 1) {
+                // lewy i prawy pas (między rogami) + środek z gradientem poziomym
+                solid(v, m, x0, y0 + R, x0 + R, y1 - R, L, cl, cl, L);
+                solid(v, m, x1 - R, y0 + R, x1, y1 - R, cr, Rr, Rr, cr);
+                solid(v, m, x0 + R, y0, x1 - R, y1, cl, cr, cr, cl);
+            } else if (mode == 2) {
+                solid(v, m, x0 + R, y0, x1 - R, y0 + R, T, T, ct, ct);
+                solid(v, m, x0, y0 + R, x1, y1 - R, ct, ct, cb, cb);
+                solid(v, m, x0 + R, y1 - R, x1 - R, y1, cb, cb, B, B);
             } else {
-                float t0 = R / (float) H, t1 = (H - R) / (float) H;
-                int a = lerp(c1, c2, t0), b = lerp(c1, c2, t1);
-                c.fillGradient(X + R, Y, X + W - R, Y + R, c1, a);
-                c.fillGradient(X, Y + R, X + W, Y + H - R, a, b);
-                c.fillGradient(X + R, Y + H - R, X + W - R, Y + H, b, c2);
+                solid(v, m, x0 + R, y0, x1 - R, y0 + R, c1, c1, c1, c1);
+                solid(v, m, x0, y0 + R, x1, y1 - R, c1, c1, c1, c1);
+                solid(v, m, x0 + R, y1 - R, x1 - R, y1, c1, c1, c1, c1);
             }
         } finally {
             pxEnd(c);
@@ -271,6 +314,9 @@ public final class Ui {
     public static void text(DrawContext c, String s, int x, int y, int argb, boolean shadow) { draw(c, s, x, y, argb, false, SIZE, shadow); }
 
     public static void bold(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, true, SIZE, false); }
+
+    /** Mały tekst (np. podpisy, CPS). */
+    public static void small(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, false, 7f, false); }
 
     /** Duży pogrubiony tekst (tytuły): osobny rozmiar liter, bez powiększania. */
     public static void big(DrawContext c, String s, float x, float y, int argb) { draw(c, s, x, y, argb, true, SIZE_BIG, false); }

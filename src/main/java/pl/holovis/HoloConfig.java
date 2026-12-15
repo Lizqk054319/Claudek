@@ -119,9 +119,29 @@ public class HoloConfig {
     public float cdX = 0.01f, cdY = 0.30f;
 
     public boolean targetEsp = false;
-    public int espStyle = 0;   // 0 pierścień, 1 okrąg pod nogami, 2 duszki
+    public int espStyle = 2;   // 0 pierścień, 1 okrąg pod nogami, 2 duszki, 3 aura
     public ColorSetting espColor = new ColorSetting(0xB04CFF);
     public float espTrail = 1f;   // grubość smug duszków
+    // Celownik, Keystrokes, Niskie HP (2.0)
+    public boolean crosshair = false;
+    public int chStyle = 2;              // 0 krzyżyk, 1 kropka, 2 krzyżyk z kropką, 3 okrąg
+    public ColorSetting chColor = new ColorSetting(0xFFFFFF);
+    public float chSize = 0.5f, chThick = 0.35f, chGap = 0.4f;
+    public boolean chOutline = true;
+    public boolean keystrokes = false;
+    public ColorSetting ksColor = new ColorSetting(0x8B5CF6);
+    public float ksX = 0.01f, ksY = 0.62f, ksScale = 1f;
+    public boolean lowHp = false;
+    public float lowHpThreshold = 0.35f, lowHpStrength = 0.8f;
+    public ColorSetting lowHpColor = new ColorSetting(0xFF2A3D);
+    public float espSpeed = 1f;          // szybkość efektu 0.1..4
+    public boolean espPreview = false;   // podgląd na sobie (F5)
+    public float espSize = 1f;           // rozmiar świateł 0.3..3
+    public float espGlow = 0.8f;         // jasność 0.1..1.5
+    public int espCount = 2;             // liczba duszków 1..4
+    public float espTrailLen = 1f;       // długość smugi 0.2..2.5
+    public boolean espGradient = false;
+    public ColorSetting espColor2 = new ColorSetting(0x3DD6FF);
 
     public boolean dmgNumbers = false;
     public float dmgSize = 1.0f;
@@ -488,6 +508,7 @@ public class HoloConfig {
                 if (loaded != null) {
                     instance = loaded;
                     // starszy wygląd menu -> nowy motyw 2.0: czarne okno, fioletowy akcent
+                    instance.ytMusic = false;   // YT Music usunięte (2.0): tylko Spotify
                     boolean old = !o.has("uiVer") || o.get("uiVer").getAsInt() < 3;
                     if (old) {
                         instance.uiVer = 3;

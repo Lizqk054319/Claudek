@@ -72,6 +72,44 @@ public class Screenshots implements FabricClientGameTest {
             ctx.runOnClient(mc -> { mc.options.getGuiScale().setValue(0); mc.onResolutionChanged(); });
             ctx.setScreen(() -> null);
 
+            // ---- HUD w prawdziwej grze (nie w edytorze): zbroja, keystrokes, celownik, spotify, niskie HP ----
+            srv.runCommand("gamemode survival @a");
+            srv.runCommand("item replace entity @a armor.head with minecraft:diamond_helmet");
+            srv.runCommand("item replace entity @a armor.chest with minecraft:netherite_chestplate");
+            srv.runCommand("item replace entity @a armor.legs with minecraft:iron_leggings");
+            srv.runCommand("item replace entity @a armor.feet with minecraft:golden_boots");
+            srv.runCommand("item replace entity @a weapon.mainhand with minecraft:diamond_sword");
+            srv.runCommand("effect give @a minecraft:slow_falling 600 1 true");
+            srv.runCommand("time set 6000");
+            ctx.runOnClient(mc -> {
+                HoloConfig c = HoloConfig.get();
+                c.keystrokes = true; c.crosshair = true; c.lowHp = true; c.spotify = true;
+                c.armorStatus = true; c.watermark = true;
+            });
+            srv.runCommand("execute as @a run damage @s 14 minecraft:generic");
+            ctx.waitTicks(40);
+            ctx.takeScreenshot("12_hud_w_grze");
+            // Target Effect: podgląd na sobie w widoku z tyłu (F5), wszystkie style
+            ctx.runOnClient(mc -> {
+                HoloConfig c = HoloConfig.get();
+                c.targetEsp = true; c.espPreview = true; c.lowHp = false;
+                mc.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
+            });
+            srv.runCommand("time set 18000");
+            String[] styles = {"pierscien", "okrag", "duszki", "aura"};
+            for (int i = 0; i < 4; i++) {
+                final int st = i;
+                ctx.runOnClient(mc -> HoloConfig.get().espStyle = st);
+                ctx.waitTicks(15);
+                ctx.takeScreenshot("13_target_effect_" + styles[i]);
+            }
+            ctx.runOnClient(mc -> {
+                HoloConfig.get().espPreview = false;
+                mc.options.setPerspective(net.minecraft.client.option.Perspective.FIRST_PERSON);
+            });
+            srv.runCommand("gamemode spectator @a");
+            srv.runCommand("effect clear @a");
+
             // ---- świat: bez efektów / z efektami ----
             scene(ctx, srv, "10_poludnie", "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~30 ~ -90 8");
             scene(ctx, srv, "20_zachod", "12600", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~30 ~ 90 -4");

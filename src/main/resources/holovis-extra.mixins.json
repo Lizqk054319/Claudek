@@ -12,6 +12,7 @@
     "FullbrightMixin",
     "PlayerListHudMixin",
     "PlayerDisplayNameMixin",
-    "EntityDisplayNameMixin"
+    "EntityDisplayNameMixin",
+    "CrosshairMixin"
   ]
 }

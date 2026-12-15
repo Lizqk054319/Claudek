@@ -1,128 +1,193 @@
 package pl.holovis;
 
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
-/** Target ESP: świecący pierścień krążący w górę i w dół wokół celu (albo okrąg pod jego nogami). */
+/**
+ * Target Effect: efekt świetlny wokół gracza, którego bijesz. Rysowany miękkimi "duszkami" światła
+ * (tekstura poświaty) z mieszaniem addytywnym: światło się sumuje i naprawdę świeci, bez twardych krawędzi.
+ * Style: Pierścień, Okrąg pod nogami, Duszki, Aura. Ustawienia: kolory (gradient), szybkość, rozmiar,
+ * liczba duszków, długość smugi, jasność.
+ */
 public final class TargetEsp {
     private TargetEsp() {}
 
-    /** Kółko zwrócone do kamery (środek, promień r w blokach). camL = pozycja kamery w układzie rysowania. */
-    private static void disc(VertexConsumer vc, Matrix4f m, float x, float y, float z, float r, int color,
-                             float camX, float camY, float camZ) {
-        float dx = camX - x, dy = camY - y, dz = camZ - z;
-        float dl = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (dl < 1e-4f) return;
-        dx /= dl; dy /= dl; dz /= dl;
-        // prawo = góra(0,1,0) x kierunek do kamery
-        float rx = dz, ry = 0f, rz = -dx;
-        float rl = (float) Math.sqrt(rx * rx + rz * rz);
-        if (rl < 1e-4f) { rx = 1f; rz = 0f; rl = 1f; }
-        rx /= rl; rz /= rl;
-        // góra = kierunek do kamery x prawo
-        float ux = dy * rz - dz * ry, uy = dz * rx - dx * rz, uz = dx * ry - dy * rx;
-        final int N = 14;
-        for (int i = 0; i < N; i++) {
-            double a1 = i * Math.PI * 2 / N, a2 = (i + 1) * Math.PI * 2 / N;
-            float c1 = (float) Math.cos(a1) * r, s1 = (float) Math.sin(a1) * r;
-            float c2 = (float) Math.cos(a2) * r, s2 = (float) Math.sin(a2) * r;
-            WorldFx.quad2(vc, m, color,
-                    x, y, z,
-                    x + rx * c1 + ux * s1, y + ry * c1 + uy * s1, z + rz * c1 + uz * s1,
-                    x + rx * c2 + ux * s2, y + ry * c2 + uy * s2, z + rz * c2 + uz * s2,
-                    x, y, z);
-        }
+    private static final Identifier GLOW = Identifier.of("holovis", "textures/misc/glow.png");
+    private static final Identifier STREAK = Identifier.of("holovis", "textures/misc/streak.png");
+
+    // kierunki "w prawo" i "w górę" kamery (billboardy zawsze zwrócone do gracza)
+    private static final Vector3f R = new Vector3f(), U = new Vector3f();
+
+    /** Kolor przemnożony przez jasność (mieszanie addytywne ignoruje kanał alfa). */
+    private static int add(int rgb, float a) {
+        a = MathHelper.clamp(a, 0f, 1f);
+        int r = (int) (((rgb >> 16) & 255) * a), g = (int) (((rgb >> 8) & 255) * a), b = (int) ((rgb & 255) * a);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
-    /** Dwa duszki krążące wokół całego gracza (góra-dół po spirali), z wyraźną smugą o regulowanej grubości. */
-    private static void orbs(VertexConsumer vc, Matrix4f m, float h, float w, int rgb, long now, float thick,
-                             float cx, float cy, float cz) {
-        final int TR = 40;           // liczba odcinków smugi
-        final long STEP = 16L;       // ms między punktami smugi (smuga ~0,65 s)
-        float R = w * 0.5f + 0.55f;
-        int bright = Gfx.mix(rgb, 0xFFFFFF, 0.45f);
-        float[][] px = new float[2][TR + 1], py = new float[2][TR + 1], pz = new float[2][TR + 1];
-        for (int o = 0; o < 2; o++) {
-            for (int k = 0; k <= TR; k++) {
-                double t = (now - k * STEP) / 1000.0;
-                double ang = t * 3.2 + o * Math.PI;
-                double up = 0.5 + 0.5 * Math.sin(t * 1.7 + o * Math.PI);
-                px[o][k] = (float) (Math.cos(ang) * R);
-                pz[o][k] = (float) (Math.sin(ang) * R);
-                py[o][k] = 0.12f + (float) up * Math.max(0.2f, h - 0.15f);
-            }
-        }
-        // smugi: trzy warstwy (szeroka poświata, kolorowy pas, jasny rdzeń), cieńsze ku końcowi
-        for (int o = 0; o < 2; o++) {
-            for (int k = 0; k < TR; k++) {
-                float f = 1f - k / (float) TR;
-                float hw = (0.018f + 0.085f * (float) Math.pow(f, 1.1)) * thick;
-                float a = (float) Math.pow(f, 0.8);
-                WorldFx.ribbon(vc, m, px[o][k], py[o][k], pz[o][k], px[o][k + 1], py[o][k + 1], pz[o][k + 1],
-                        hw * 2.3f, WorldFx.argb(rgb, 0.30f * a), cx, cy, cz);
-                WorldFx.ribbon(vc, m, px[o][k], py[o][k], pz[o][k], px[o][k + 1], py[o][k + 1], pz[o][k + 1],
-                        hw, WorldFx.argb(rgb, 0.85f * a), cx, cy, cz);
-                WorldFx.ribbon(vc, m, px[o][k], py[o][k], pz[o][k], px[o][k + 1], py[o][k + 1], pz[o][k + 1],
-                        hw * 0.4f, WorldFx.argb(bright, 0.95f * a), cx, cy, cz);
-            }
-        }
-        // główki rysujemy na końcu, żeby smugi ich nie przykrywały: poświata, kolorowy pierścień, czarny środek
-        float camX = -cx, camY = -cy, camZ = -cz;
-        for (int o = 0; o < 2; o++) {
-            disc(vc, m, px[o][0], py[o][0], pz[o][0], 0.21f, WorldFx.argb(rgb, 0.25f), camX, camY, camZ);
-            disc(vc, m, px[o][0], py[o][0], pz[o][0], 0.13f, WorldFx.argb(rgb, 0.95f), camX, camY, camZ);
-            disc(vc, m, px[o][0], py[o][0], pz[o][0], 0.075f, WorldFx.argb(0x000000, 1f), camX, camY, camZ);
-        }
+    /** Miękki świecący punkt (kwadrat zwrócony do kamery). */
+    private static void sprite(VertexConsumer vc, Matrix4f m, float x, float y, float z, float s, int col) {
+        float rx = R.x * s, ry = R.y * s, rz = R.z * s, ux = U.x * s, uy = U.y * s, uz = U.z * s;
+        float x1 = x - rx - ux, y1 = y - ry - uy, z1 = z - rz - uz;
+        float x2 = x + rx - ux, y2 = y + ry - uy, z2 = z + rz - uz;
+        float x3 = x + rx + ux, y3 = y + ry + uy, z3 = z + rz + uz;
+        float x4 = x - rx + ux, y4 = y - ry + uy, z4 = z - rz + uz;
+        WorldFx.vtx(vc, m, x1, y1, z1, col, 0f, 1f); WorldFx.vtx(vc, m, x2, y2, z2, col, 1f, 1f);
+        WorldFx.vtx(vc, m, x3, y3, z3, col, 1f, 0f); WorldFx.vtx(vc, m, x4, y4, z4, col, 0f, 0f);
+        WorldFx.vtx(vc, m, x4, y4, z4, col, 0f, 0f); WorldFx.vtx(vc, m, x3, y3, z3, col, 1f, 0f);
+        WorldFx.vtx(vc, m, x2, y2, z2, col, 1f, 1f); WorldFx.vtx(vc, m, x1, y1, z1, col, 0f, 1f);
+    }
+
+    /** Pionowa świetlista smuga (aura): szerokość wzdłuż "prawo" kamery, wysokość w pionie świata. */
+    private static void streak(VertexConsumer vc, Matrix4f m, float x, float y0, float z, float hw, float h, int col) {
+        float rx = R.x * hw, rz = R.z * hw;
+        float l = (float) Math.sqrt(R.x * R.x + R.z * R.z);
+        if (l > 1e-3f) { rx = R.x / l * hw; rz = R.z / l * hw; }
+        float y1 = y0 + h;
+        WorldFx.vtx(vc, m, x - rx, y0, z - rz, col, 0f, 1f); WorldFx.vtx(vc, m, x + rx, y0, z + rz, col, 1f, 1f);
+        WorldFx.vtx(vc, m, x + rx, y1, z + rz, col, 1f, 0f); WorldFx.vtx(vc, m, x - rx, y1, z - rz, col, 0f, 0f);
+        WorldFx.vtx(vc, m, x - rx, y1, z - rz, col, 0f, 0f); WorldFx.vtx(vc, m, x + rx, y1, z + rz, col, 1f, 0f);
+        WorldFx.vtx(vc, m, x + rx, y0, z + rz, col, 1f, 1f); WorldFx.vtx(vc, m, x - rx, y0, z - rz, col, 0f, 1f);
     }
 
     public static void render(WorldRenderContext ctx) {
         HoloConfig cfg = HoloConfig.get();
         if (!cfg.targetEsp) return;
         LivingEntity t = TargetHud.currentTarget();
-        if (t == null) return;
+        // podgląd: efekt na sobie (widoczny z widoku F5), żeby dobrać styl bez walki
+        if (t == null && cfg.espPreview && net.minecraft.client.MinecraftClient.getInstance().player != null
+                && !net.minecraft.client.MinecraftClient.getInstance().options.getPerspective().isFirstPerson())
+            t = net.minecraft.client.MinecraftClient.getInstance().player;
+        if (t == null || ctx.camera() == null) return;
         MatrixStack ms = ctx.matrixStack();
         VertexConsumerProvider vcp = ctx.consumers();
         if (ms == null || vcp == null) return;
 
+        Quaternionf q = ctx.camera().getRotation();
+        R.set(1f, 0f, 0f).rotate(q);
+        U.set(0f, 1f, 0f).rotate(q);
+
         Vec3d cam = ctx.camera().getPos();
         float td = ctx.tickCounter().getTickDelta(false);
         Vec3d lp = t.getLerpedPos(td);
-        long now = Util.getMeasuringTimeMs();
-        int rgb = cfg.espColor.rgb();
+        float speed = MathHelper.clamp(cfg.espSpeed, 0.1f, 4f);
+        double time = Util.getMeasuringTimeMs() / 1000.0 * speed;
+        int c1 = cfg.espColor.rgb();
+        int c2 = cfg.espGradient ? cfg.espColor2.rgb() : c1;
+        float size = MathHelper.clamp(cfg.espSize, 0.3f, 3f);
+        float glow = MathHelper.clamp(cfg.espGlow, 0.1f, 1.5f);
         float h = t.getHeight(), w = Math.max(0.5f, t.getWidth());
 
         ms.push();
         ms.translate((float) (lp.x - cam.x), (float) (lp.y - cam.y), (float) (lp.z - cam.z));
         Matrix4f m = ms.peek().getPositionMatrix();
-        VertexConsumer vc = vcp.getBuffer(WorldFx.flat());
 
-        if (cfg.espStyle == 2) {
-            orbs(vc, m, h, w, rgb, now, Math.max(0.3f, cfg.espTrail), (float) (lp.x - cam.x), (float) (lp.y - cam.y), (float) (lp.z - cam.z));
-        } else if (cfg.espStyle == 0) {
-            float r = w * 0.5f + 0.32f;
-            double phase = (now % 1700L) / 1700.0;
-            for (int k = 7; k >= 0; k--) {
-                double p = phase - k * 0.022;
-                float y = (float) (0.5 + 0.5 * Math.sin(p * Math.PI * 2)) * (h - 0.1f);
-                float a = 1f - k / 8f;
-                float th = k == 0 ? 0.11f : 0.07f;
-                WorldFx.band(vc, m, r, y, th, WorldFx.argb(k == 0 ? Gfx.mix(rgb, 0xFFFFFF, 0.35f) : rgb, a * (k == 0 ? 0.95f : 0.55f)), 40);
+        RenderLayer glowLayer = RenderLayer.getEyes(GLOW);
+        VertexConsumer vc = vcp.getBuffer(glowLayer);
+        switch (cfg.espStyle) {
+            case 2 -> wisps(vc, m, cfg, time, h, w, c1, c2, size, glow, speed);
+            case 1 -> ground(vc, m, time, w, c1, c2, size, glow);
+            case 3 -> {
+                aura(vcp, m, time, h, w, c1, c2, size, glow);
+                vc = vcp.getBuffer(glowLayer);
             }
-        } else {
-            double pulse = 0.5 + 0.5 * Math.sin(now / 380.0);
-            float r = (float) (w * 0.5f + 0.42f + 0.10f * pulse);
-            WorldFx.flatRing(vc, m, 0f, r - 0.10f, 0.04f, WorldFx.argb(rgb, 0.04f), WorldFx.argb(rgb, 0.22f), 44);
-            WorldFx.flatRing(vc, m, r - 0.10f, r, 0.045f, WorldFx.argb(rgb, 0.90f), WorldFx.argb(rgb, 0.90f), 44);
+            default -> ring(vc, m, time, h, w, c1, c2, size, glow);
         }
         ms.pop();
+        if (vcp instanceof VertexConsumerProvider.Immediate imm) {
+            imm.draw(glowLayer);
+            imm.draw(RenderLayer.getEyes(STREAK));
+        }
+    }
 
-        if (vcp instanceof VertexConsumerProvider.Immediate imm) imm.draw(WorldFx.flat());
+    /** Duszki: świetliste kule krążące po spirali wokół całego celu, z długą miękką smugą. */
+    private static void wisps(VertexConsumer vc, Matrix4f m, HoloConfig cfg, double time, float h, float w,
+                              int c1, int c2, float size, float glow, float speed) {
+        int n = MathHelper.clamp(cfg.espCount, 1, 4);
+        float rad = w * 0.5f + 0.5f;
+        int trail = Math.max(4, Math.round(24 * MathHelper.clamp(cfg.espTrailLen, 0.2f, 2.5f)));
+        double stepT = 0.028;
+        for (int o = 0; o < n; o++) {
+            double off = o * Math.PI * 2 / n;
+            int col = n == 1 ? c1 : Gfx.mix(c1, c2, o / (float) (n - 1));
+            for (int k = trail; k >= 0; k--) {
+                double tt = time - k * stepT;
+                float ang = (float) (tt * 3.0 + off);
+                float up = (float) (0.5 + 0.5 * Math.sin(tt * 1.6 + off * 1.3));
+                float x = MathHelper.cos(ang) * rad, z = MathHelper.sin(ang) * rad;
+                float y = 0.15f + up * Math.max(0.2f, h - 0.25f);
+                float f = k / (float) trail;                    // 0 = głowa, 1 = koniec smugi
+                if (k == 0) {
+                    sprite(vc, m, x, y, z, 0.55f * size, add(col, 0.45f * glow));
+                    sprite(vc, m, x, y, z, 0.24f * size, add(Gfx.mix(col, 0xFFFFFF, 0.35f), 0.9f * glow));
+                    sprite(vc, m, x, y, z, 0.09f * size, add(0xFFFFFF, 0.9f * glow));
+                } else {
+                    float fade = (float) Math.pow(1f - f, 1.4);
+                    int tc = cfg.espGradient ? Gfx.mix(col, c2 == col ? c1 : c2, f) : col;
+                    sprite(vc, m, x, y, z, (0.06f + 0.22f * (1f - f)) * size, add(tc, 0.55f * fade * glow));
+                }
+            }
+        }
+    }
+
+    /** Pierścień: świetlny okrąg płynący w górę i w dół wokół celu, z delikatnym echem. */
+    private static void ring(VertexConsumer vc, Matrix4f m, double time, float h, float w,
+                             int c1, int c2, float size, float glow) {
+        float r = w * 0.5f + 0.35f;
+        final int N = 36;
+        for (int echo = 3; echo >= 0; echo--) {
+            double p = time * 0.6 - echo * 0.035;
+            float y = (float) (0.5 + 0.5 * Math.sin(p * Math.PI * 2)) * (h - 0.1f) + 0.05f;
+            float a = echo == 0 ? 1f : 0.45f / echo;
+            for (int i = 0; i < N; i++) {
+                float ang = (float) (i * Math.PI * 2 / N + time * 0.8);
+                int col = Gfx.mix(c1, c2, 0.5f + 0.5f * MathHelper.sin(ang));
+                float s = (echo == 0 ? 0.16f : 0.12f) * size;
+                sprite(vc, m, MathHelper.cos(ang) * r, y, MathHelper.sin(ang) * r, s, add(col, 0.55f * a * glow));
+            }
+        }
+    }
+
+    /** Okrąg pod nogami: świecący pierścień na ziemi, który delikatnie pulsuje, z wirującymi iskrami. */
+    private static void ground(VertexConsumer vc, Matrix4f m, double time, float w,
+                               int c1, int c2, float size, float glow) {
+        float pulse = (float) (0.5 + 0.5 * Math.sin(time * 2.6));
+        float r = w * 0.5f + 0.45f + 0.08f * pulse;
+        final int N = 44;
+        for (int i = 0; i < N; i++) {
+            float ang = (float) (i * Math.PI * 2 / N);
+            int col = Gfx.mix(c1, c2, 0.5f + 0.5f * MathHelper.sin(ang + (float) time));
+            sprite(vc, m, MathHelper.cos(ang) * r, 0.05f, MathHelper.sin(ang) * r, 0.14f * size, add(col, 0.5f * glow));
+        }
+        for (int i = 0; i < 6; i++) {
+            float ang = (float) (time * 1.8 + i * Math.PI / 3);
+            sprite(vc, m, MathHelper.cos(ang) * r, 0.08f, MathHelper.sin(ang) * r, 0.22f * size, add(Gfx.mix(c1, 0xFFFFFF, 0.4f), 0.8f * glow));
+        }
+    }
+
+    /** Aura: miękkie pionowe smugi światła krążące wokół celu. */
+    private static void aura(VertexConsumerProvider vcp, Matrix4f m, double time, float h, float w,
+                             int c1, int c2, float size, float glow) {
+        VertexConsumer vc = vcp.getBuffer(RenderLayer.getEyes(STREAK));
+        float r = w * 0.5f + 0.25f;
+        final int N = 10;
+        for (int i = 0; i < N; i++) {
+            float ang = (float) (i * Math.PI * 2 / N + time * 0.9);
+            float flick = (float) (0.6 + 0.4 * Math.sin(time * 3.1 + i * 1.7));
+            int col = Gfx.mix(c1, c2, i / (float) (N - 1));
+            float hh = (h + 0.5f) * (0.75f + 0.25f * flick);
+            streak(vc, m, MathHelper.cos(ang) * r, -0.05f, MathHelper.sin(ang) * r, 0.22f * size, hh, add(col, 0.5f * flick * glow));
+        }
     }
 }

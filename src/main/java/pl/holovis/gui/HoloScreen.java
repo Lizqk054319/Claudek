@@ -101,13 +101,24 @@ public class HoloScreen extends Screen {
         hb.s.add(new SliderSet("Wypełnienie", () -> c.fillAlpha, v -> c.fillAlpha = v, null, v -> (int) (v * 100) + "%"));
         colorRow(hb, "Kolor", c.hitboxColor, PRESETS, null, true);
 
-        List<String> espStyles = List.of("Pierścień", "Okrąg pod nogami", "Duszki");
+        List<String> espStyles = List.of("Pierścień", "Okrąg pod nogami", "Duszki", "Aura");
         Module esp = new Module("Target Effect", () -> c.targetEsp, v -> c.targetEsp = v);
         esp.s.add(new DropdownSet("Styl", () -> espStyles, () -> c.espStyle, i -> c.espStyle = i));
-        colorRow(esp, "Kolor", c.espColor, PRESETS, null, false);
-        esp.s.add(new SliderSet("Grubość smug", () -> (c.espTrail - 0.3f) / 2.7f, v -> c.espTrail = 0.3f + v * 2.7f, null,
-                v -> String.format("%.1fx", 0.3f + v * 2.7f)));
-        esp.s.add(new InfoSet("Efekt wokół celu", "(gracz, którego bijesz)."));
+        esp.s.add(new SliderSet("Szybkość", () -> (c.espSpeed - 0.1f) / 2.9f, v -> c.espSpeed = 0.1f + v * 2.9f, null,
+                v -> String.format(java.util.Locale.ROOT, "%.1fx", 0.1f + v * 2.9f)));
+        esp.s.add(new SliderSet("Rozmiar", () -> (c.espSize - 0.4f) / 1.8f, v -> c.espSize = 0.4f + v * 1.8f, null,
+                v -> String.format(java.util.Locale.ROOT, "%.1fx", 0.4f + v * 1.8f)));
+        esp.s.add(new SliderSet("Jasność", () -> (c.espGlow - 0.1f) / 1.4f, v -> c.espGlow = 0.1f + v * 1.4f, null,
+                v -> Math.round((0.1f + v * 1.4f) * 100) + "%"));
+        esp.s.add(new SliderSet("Liczba duszków", () -> (c.espCount - 1) / 3f, v -> c.espCount = 1 + Math.round(v * 3f), null,
+                v -> String.valueOf(1 + Math.round(v * 3f))));
+        esp.s.add(new SliderSet("Długość smugi", () -> (c.espTrailLen - 0.2f) / 2.3f, v -> c.espTrailLen = 0.2f + v * 2.3f, null,
+                v -> String.format(java.util.Locale.ROOT, "%.1fx", 0.2f + v * 2.3f)));
+        colorRow(esp, "Kolor", c.espColor, PRESETS, null, true);
+        esp.s.add(new ToggleSet("Gradient", () -> c.espGradient, v -> c.espGradient = v));
+        colorRow(esp, "Kolor 2", c.espColor2, PRESETS, null, true);
+        esp.s.add(new ToggleSet("Podgląd na sobie (F5)", () -> c.espPreview, v -> c.espPreview = v));
+        esp.s.add(new InfoSet("Świetlny efekt wokół gracza, którego bijesz. Liczba duszków i smuga dotyczą stylu Duszki."));
 
         List<String> killModes = List.of("Duch", "Piorun", "Duch + piorun", "Kosiarz");
         Module ke = new Module("Kill Effect", () -> c.killFx, v -> c.killFx = v);
@@ -380,6 +391,30 @@ public class HoloScreen extends Screen {
         arm.s.add(new ToggleSet("Broń w ręce", () -> c.armorHands, v -> c.armorHands = v));
         arm.s.add(new InfoSet("Zużycie zbroi w % i paskiem.", "Pozycja: klawisz L."));
         hud.mods.add(arm);
+
+        Module ks = new Module("Keystrokes", () -> c.keystrokes, v -> c.keystrokes = v);
+        colorRow(ks, "Kolor wciśnięcia", c.ksColor, PRESETS, null, true);
+        ks.s.add(new InfoSet("Klawisze W A S D, przyciski myszy z CPS (kliknięcia na sekundę) i spacja. Pozycja i rozmiar w edytorze HUD (L)."));
+        hud.mods.add(ks);
+
+        List<String> chStyles = List.of("Krzyżyk", "Kropka", "Krzyżyk z kropką", "Okrąg");
+        Module ch = new Module("Celownik", () -> c.crosshair, v -> c.crosshair = v);
+        ch.s.add(new DropdownSet("Styl", () -> chStyles, () -> c.chStyle, i -> c.chStyle = i));
+        ch.s.add(new SliderSet("Rozmiar", () -> c.chSize, v -> c.chSize = v, null, v -> Math.round(v * 100) + "%"));
+        ch.s.add(new SliderSet("Grubość", () -> c.chThick, v -> c.chThick = v, null, v -> Math.round(v * 100) + "%"));
+        ch.s.add(new SliderSet("Przerwa", () -> c.chGap, v -> c.chGap = v, null, v -> Math.round(v * 100) + "%"));
+        ch.s.add(new ToggleSet("Obrys", () -> c.chOutline, v -> c.chOutline = v));
+        colorRow(ch, "Kolor", c.chColor, PRESETS, null, true);
+        ch.s.add(new InfoSet("Własny, ostry celownik zamiast domyślnego. Widoczny w pierwszej osobie."));
+        hud.mods.add(ch);
+
+        Module lh = new Module("Niskie HP", () -> c.lowHp, v -> c.lowHp = v);
+        lh.s.add(new SliderSet("Próg", () -> (c.lowHpThreshold - 0.1f) / 0.5f, v -> c.lowHpThreshold = 0.1f + v * 0.5f, null,
+                v -> String.format(java.util.Locale.ROOT, "%.0f%% życia", (0.1f + v * 0.5f) * 100)));
+        lh.s.add(new SliderSet("Siła", () -> c.lowHpStrength, v -> c.lowHpStrength = v, null, v -> Math.round(v * 100) + "%"));
+        colorRow(lh, "Kolor", c.lowHpColor, PRESETS, null, false);
+        lh.s.add(new InfoSet("Krawędzie ekranu delikatnie pulsują na czerwono, gdy masz mało życia."));
+        hud.mods.add(lh);
         panels.add(hud);
 
         // ---------------- Client ----------------
@@ -406,9 +441,22 @@ public class HoloScreen extends Screen {
         kt.s.add(new InfoSet("Neonowe K przy nicku", "(nad głową i w TAB).", "Widać je u siebie i u bota", "UwU_Lizaczek."));
         cl.mods.add(kt);
         cl.mods.add(sp);   // Spotify w kategorii Client
-        Module yt = new Module("YT Music", () -> c.ytMusic, v -> { c.ytMusic = v; Spotify.sync(); });
-        yt.s.add(new InfoSet("Utwór z YouTube Music", "w przeglądarce (Brave, Opera GX,", "Chrome, Edge, Firefox).", "Wygląd i pozycja jak Spotify.", "Tylko Windows 10/11."));
-        cl.mods.add(yt);
+
+        Module perf = new Module("Wydajność", null, null);
+        perf.s.add(new LiveInfoSet(() -> pl.holovis.Perf.fmt(pl.holovis.Perf.totalMs()) + " ms na klatkę", "CPU"));
+        perf.s.add(new LiveInfoSet(() -> {
+            float g = PostFx.gpuMs();
+            return g < 0 ? "brak pomiaru" : pl.holovis.Perf.fmt(g) + " ms (efekty grafiki)";
+        }, "GPU"));
+        for (int i = 0; i < 5; i++) {
+            final int k = i;
+            perf.s.add(new LiveInfoSet(() -> {
+                List<String> t = pl.holovis.Perf.top(5);
+                return k < t.size() ? t.get(k) : "-";
+            }, String.valueOf(i + 1)));
+        }
+        perf.s.add(new InfoSet("Ile czasu na klatkę zajmuje każda część KosaVisuals (średnia z ostatnich 0,5 s). Przy 1000 FPS klatka trwa 1 ms, więc 0,10 ms to około 10% klatki."));
+        cl.mods.add(perf);
         panels.add(cl);
     }
 
@@ -509,7 +557,10 @@ public class HoloScreen extends Screen {
             java.util.Map.entry("Rozmycie klienta", "Rozmycie gry za menu"),
             java.util.Map.entry("Kosa Nametag", "Neonowe K przy nicku"),
             java.util.Map.entry("Spotify", "Aktualny utwór i sterowanie"),
-            java.util.Map.entry("YT Music", "Utwór z YouTube Music"));
+            java.util.Map.entry("Keystrokes", "Klawisze WASD, mysz i CPS"),
+            java.util.Map.entry("Celownik", "Własny, ostry celownik"),
+            java.util.Map.entry("Niskie HP", "Czerwone krawędzie przy małym życiu"),
+            java.util.Map.entry("Wydajność", "Ile ms zajmuje każda funkcja"));
 
     // =====================================================================
     //  Ikony (piksele 9x9, rysowane kolorem akcentu)
