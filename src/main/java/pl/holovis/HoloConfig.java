@@ -137,7 +137,7 @@ public class HoloConfig {
     public float espSpeed = 1f;          // szybkość efektu 0.1..4
     public boolean espPreview = false;   // podgląd na sobie (F5)
     public float espSize = 1f;           // rozmiar świateł 0.3..3
-    public float espGlow = 0.8f;         // jasność 0.1..1.5
+    public float espGlow = 1f;           // jasność 0.1..1.5
     public int espCount = 2;             // liczba duszków 1..4
     public float espTrailLen = 1f;       // długość smugi 0.2..2.5
     public boolean espGradient = false;

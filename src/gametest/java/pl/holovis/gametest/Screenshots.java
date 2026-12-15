@@ -86,7 +86,7 @@ public class Screenshots implements FabricClientGameTest {
                 c.keystrokes = true; c.crosshair = true; c.lowHp = true; c.spotify = true;
                 c.armorStatus = true; c.watermark = true;
             });
-            srv.runCommand("execute as @a run damage @s 14 minecraft:generic");
+            srv.runCommand("execute as @a run damage @s 16 minecraft:generic");
             ctx.waitTicks(40);
             ctx.takeScreenshot("12_hud_w_grze");
             // Target Effect: podgląd na sobie w widoku z tyłu (F5), wszystkie style

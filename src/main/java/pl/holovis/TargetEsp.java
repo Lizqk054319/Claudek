@@ -129,13 +129,13 @@ public final class TargetEsp {
                 float y = 0.15f + up * Math.max(0.2f, h - 0.25f);
                 float f = k / (float) trail;                    // 0 = głowa, 1 = koniec smugi
                 if (k == 0) {
-                    sprite(vc, m, x, y, z, 0.55f * size, add(col, 0.45f * glow));
-                    sprite(vc, m, x, y, z, 0.24f * size, add(Gfx.mix(col, 0xFFFFFF, 0.35f), 0.9f * glow));
-                    sprite(vc, m, x, y, z, 0.09f * size, add(0xFFFFFF, 0.9f * glow));
+                    sprite(vc, m, x, y, z, 0.6f * size, add(col, 0.75f * glow));
+                    sprite(vc, m, x, y, z, 0.26f * size, add(Gfx.mix(col, 0xFFFFFF, 0.45f), 1.2f * glow));
+                    sprite(vc, m, x, y, z, 0.1f * size, add(0xFFFFFF, 1.3f * glow));
                 } else {
                     float fade = (float) Math.pow(1f - f, 1.4);
                     int tc = cfg.espGradient ? Gfx.mix(col, c2 == col ? c1 : c2, f) : col;
-                    sprite(vc, m, x, y, z, (0.06f + 0.22f * (1f - f)) * size, add(tc, 0.55f * fade * glow));
+                    sprite(vc, m, x, y, z, (0.07f + 0.24f * (1f - f)) * size, add(Gfx.mix(tc, 0xFFFFFF, 0.2f * (1f - f)), 0.95f * fade * glow));
                 }
             }
         }
@@ -154,7 +154,7 @@ public final class TargetEsp {
                 float ang = (float) (i * Math.PI * 2 / N + time * 0.8);
                 int col = Gfx.mix(c1, c2, 0.5f + 0.5f * MathHelper.sin(ang));
                 float s = (echo == 0 ? 0.16f : 0.12f) * size;
-                sprite(vc, m, MathHelper.cos(ang) * r, y, MathHelper.sin(ang) * r, s, add(col, 0.55f * a * glow));
+                sprite(vc, m, MathHelper.cos(ang) * r, y, MathHelper.sin(ang) * r, s, add(Gfx.mix(col, 0xFFFFFF, echo == 0 ? 0.25f : 0f), 0.95f * a * glow));
             }
         }
     }
@@ -168,11 +168,11 @@ public final class TargetEsp {
         for (int i = 0; i < N; i++) {
             float ang = (float) (i * Math.PI * 2 / N);
             int col = Gfx.mix(c1, c2, 0.5f + 0.5f * MathHelper.sin(ang + (float) time));
-            sprite(vc, m, MathHelper.cos(ang) * r, 0.05f, MathHelper.sin(ang) * r, 0.14f * size, add(col, 0.5f * glow));
+            sprite(vc, m, MathHelper.cos(ang) * r, 0.1f, MathHelper.sin(ang) * r, 0.16f * size, add(Gfx.mix(col, 0xFFFFFF, 0.2f), 0.95f * glow));
         }
         for (int i = 0; i < 6; i++) {
             float ang = (float) (time * 1.8 + i * Math.PI / 3);
-            sprite(vc, m, MathHelper.cos(ang) * r, 0.08f, MathHelper.sin(ang) * r, 0.22f * size, add(Gfx.mix(c1, 0xFFFFFF, 0.4f), 0.8f * glow));
+            sprite(vc, m, MathHelper.cos(ang) * r, 0.14f, MathHelper.sin(ang) * r, 0.26f * size, add(Gfx.mix(c1, 0xFFFFFF, 0.5f), 1.2f * glow));
         }
     }
 
@@ -187,7 +187,7 @@ public final class TargetEsp {
             float flick = (float) (0.6 + 0.4 * Math.sin(time * 3.1 + i * 1.7));
             int col = Gfx.mix(c1, c2, i / (float) (N - 1));
             float hh = (h + 0.5f) * (0.75f + 0.25f * flick);
-            streak(vc, m, MathHelper.cos(ang) * r, -0.05f, MathHelper.sin(ang) * r, 0.22f * size, hh, add(col, 0.5f * flick * glow));
+            streak(vc, m, MathHelper.cos(ang) * r, -0.05f, MathHelper.sin(ang) * r, 0.22f * size, hh, add(Gfx.mix(col, 0xFFFFFF, 0.2f), 0.9f * flick * glow));
         }
     }
 }
