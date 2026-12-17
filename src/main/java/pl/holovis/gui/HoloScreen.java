@@ -366,7 +366,7 @@ public class HoloScreen extends Screen {
                     default -> "Brak tekstu dla utworu";
                 }));
         cin.s.add(new ToggleSet("Podgląd (bez Spotify)", () -> c.cinDemo, v -> { c.cinDemo = v; Spotify.setDemo(v && c.cinematic); }));
-        cin.s.add(new SliderSet("Rozmiar", () -> c.cinSize, v -> c.cinSize = v, null, v -> (int) (60 + v * 100) + "%"));
+        cin.s.add(new SliderSet("Rozmiar", () -> c.cinSize, v -> c.cinSize = v, null, v -> (int) (55 + v * 100) + "%"));
         cin.s.add(new SliderSet("Wysokość na niebie", () -> c.cinHeight, v -> c.cinHeight = v, null, v -> Math.round(8 + 37 * v) + "°"));
         cin.s.add(new ToggleSet("Podąża za kamerą", () -> c.cinFollow, v -> c.cinFollow = v));
         cin.s.add(new ToggleSet("Poświata liter", () -> c.cinGlow, v -> c.cinGlow = v));

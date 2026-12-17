@@ -39,8 +39,9 @@ public final class CinematicText {
     private static long lastNs = System.nanoTime();
 
     // baza płaszczyzny tekstu (w świecie): prawo, dół; środek
-    private static final Vector3f RT = new Vector3f(), DN = new Vector3f(), CEN = new Vector3f();
-    private static float maxLineW;              // maks. szerokość linii w świecie (ok. 56° pola widzenia)
+    private static final Vector3f RT = new Vector3f(), DN = new Vector3f(), CEN = new Vector3f(), FW = new Vector3f();
+    private static float back;                  // przesunięcie w głąb (cień za literami, bez migotania głębi)
+    private static float maxLineW, emWorld0;              // maks. szerokość linii w świecie (ok. 56° pola widzenia)
 
     public static void render(WorldRenderContext ctx) {
         HoloConfig cfg = HoloConfig.get();
@@ -73,15 +74,17 @@ public final class CinematicText {
         float fx = (float) (-Math.sin(yr) * Math.cos(er)), fy = (float) Math.sin(er), fz = (float) (Math.cos(yr) * Math.cos(er));
         CEN.set(fx * dist, fy * dist, fz * dist);
         Vector3f f = new Vector3f(fx, fy, fz);
+        FW.set(f);
         RT.set(f).cross(0f, 1f, 0f).normalize();            // w prawo z punktu widzenia gracza (patrząc na +Z, prawo = -X)
         DN.set(RT).cross(f).normalize();                     // w dół płaszczyzny tekstu
         if (DN.y > 0) DN.negate();
 
         // rozmiar: kątowa wysokość litery
-        float sizeDeg = 1.2f + 2.6f * MathHelper.clamp(cfg.cinSize, 0f, 1f);
+        float sizeDeg = 2.0f + 3.6f * MathHelper.clamp(cfg.cinSize, 0f, 1f);
         float emWorld = (float) (dist * Math.tan(Math.toRadians(sizeDeg)));
         float k = emWorld / face.px;                          // jednostek świata na piksel czcionki
         maxLineW = (float) (2 * dist * Math.tan(Math.toRadians(28)));
+        emWorld0 = emWorld;
 
         Matrix4f m = ctx.matrixStack().peek().getPositionMatrix();
         int acc = cfg.cinColor.rgb();
@@ -157,9 +160,9 @@ public final class CinematicText {
     }
 
     /** Punkt na płaszczyźnie tekstu: (x w prawo, y w dół) w jednostkach świata, względem środka kotwicy. */
-    private static float px(float x, float y) { return CEN.x + RT.x * x + DN.x * y; }
-    private static float py(float x, float y) { return CEN.y + RT.y * x + DN.y * y; }
-    private static float pz(float x, float y) { return CEN.z + RT.z * x + DN.z * y; }
+    private static float px(float x, float y) { return CEN.x + RT.x * x + DN.x * y + FW.x * back; }
+    private static float py(float x, float y) { return CEN.y + RT.y * x + DN.y * y + FW.y * back; }
+    private static float pz(float x, float y) { return CEN.z + RT.z * x + DN.z * y + FW.z * back; }
 
     private static void quadT(VertexConsumer v, Matrix4f m, float x0, float y0, float x1, float y1,
                               float u0, float v0, float u1, float v1, int col) {
@@ -234,7 +237,9 @@ public final class CinematicText {
                     } else if (pass == 0) {
                         // delikatny cień pod literą (czytelność na jasnym niebie)
                         int sh = ((int) (MathHelper.clamp(aa * 0.35f, 0f, 1f) * 255) << 24);
+                        back = emWorld0 * 0.08f;    // cień leży wyraźnie za literami: brak walki o bufor głębi
                         quadT(txt, m, gx0 + so, gy0 + so - rise, gx1 + so, gy1 + so - rise, u0, v0, u1, v1, sh);
+                        back = 0f;
                     } else {
                         int col = lit < 0 ? base : Gfx.mix(0xCFCBE0, 0xFFFFFF, amt);
                         int c = ((int) (MathHelper.clamp(aa, 0f, 1f) * 255) << 24) | (col & 0xFFFFFF);

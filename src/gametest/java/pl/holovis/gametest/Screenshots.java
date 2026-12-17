@@ -137,6 +137,13 @@ public class Screenshots implements FabricClientGameTest {
             ctx.runOnClient(mc -> { pl.holovis.SpotifyOverlay.pinned = true; pl.holovis.Spotify.demoAt(9500); });
             ctx.waitTicks(25);
             ctx.takeScreenshot("19_spotify_czat");
+            ctx.runOnClient(mc -> pl.holovis.Spotify.demoAt(9300));
+            ctx.waitTicks(2);
+            ctx.takeScreenshot("19b_spotify_czat_karaoke");
+            ctx.setScreen(() -> null);
+            ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(9300); pl.holovis.gui.CinematicText.skipIntro(); });
+            ctx.waitTicks(2);
+            ctx.takeScreenshot("19c_cinematic_karaoke");
             ctx.runOnClient(mc -> {
                 pl.holovis.SpotifyOverlay.pinned = false;
                 HoloConfig c = HoloConfig.get();

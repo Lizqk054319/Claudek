@@ -31,7 +31,7 @@ public final class SpotifyOverlay {
     private static final int BG = 0x0B0B11, TXT = 0xF4F2FA, MUTED = 0x8B88A3, DIM = 0x5E5B73;
     private static final Identifier IC_MUSIC = Ui.icon("music"), IC_PLAY = Ui.icon("play"), IC_PAUSE = Ui.icon("pause2"),
             IC_PREV = Ui.icon("prev"), IC_NEXT = Ui.icon("next"), IC_VOL = Ui.icon("volume"), IC_MUTE = Ui.icon("mute"),
-            IC_MIC = Ui.icon("mic");
+            IC_MIC = Ui.icon("mic");   // zapas (tekst zsynchronizowany)
 
     private static boolean wasDown, dragging, volDrag;
     private static float dragRatio;
@@ -138,7 +138,7 @@ public final class SpotifyOverlay {
         // rysujemy w układzie karty (skala cs, lewy górny róg = 0,0); mysz przeliczamy tak samo
         float lmx = (mx - px) / cs, lmy = (my - py - slide) / cs;
         c.getMatrices().push();
-        c.getMatrices().translate(px, py + slide, 0f);
+        c.getMatrices().translate(px, py + slide, 400f);   // nad czatem (czat rysuje się wyżej w osi Z)
         c.getMatrices().scale(cs, cs, 1f);
         try {
             draw(c, cfg, lmx, lmy, a, dt, live, down);
@@ -168,17 +168,15 @@ public final class SpotifyOverlay {
                 : "Uruchom Spotify na komputerze";
         Ui.bold(c, Ui.trim(title, (int) maxW, true), tx, 17, col(TXT, a));
         Ui.text(c, Ui.trim(artist, (int) maxW, false), tx, 30, col(MUTED, a));
-        // wskaźnik: mikrofon = tekst zsynchronizowany, korektor = gra
-        int st = Lyrics.state;
-        if (st == 2) {
-            Ui.icon(c, IC_MIC, W - PAD - 12, 17, 12, col(c1, 0.9f * a));
-        }
+        // korektor (gra) obok tytułu
         if (playing) {
             double t = System.currentTimeMillis() / 1000.0;
             for (int i = 0; i < 3; i++) {
-                float bh = 3f + 6f * (float) (0.5 + 0.5 * Math.sin(t * (6.0 + i * 1.7) + i * 1.3));
-                Ui.rrect(c, W - PAD - 11 + i * 4f, 42 - bh, 2.5f, bh, 1.25f, col(Gfx.mix(c1, c2, i / 2f), 0.9f * a));
+                float bh = 4f + 8f * (float) (0.5 + 0.5 * Math.sin(t * (6.0 + i * 1.7) + i * 1.3));
+                Ui.rrect(c, W - PAD - 13 + i * 5f, 35 - bh, 3f, bh, 1.5f, col(Gfx.mix(c1, c2, i / 2f), 0.9f * a));
             }
+        } else if (Spotify.running) {
+            Ui.icon(c, IC_PAUSE, W - PAD - 13, 23, 12, col(MUTED, 0.7f * a));
         }
 
         // ---- tekst piosenki ----
