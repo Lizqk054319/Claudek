@@ -280,8 +280,9 @@ public final class CinematicText {
                 float elev = base - 7f + r.nextFloat() * 19f;
                 float sep = 99f;
                 for (Chunk o : others) {
-                    float dy = Math.abs(MathHelper.wrapDegrees(yaw - o.yaw)) - (c.hw + o.hw);
-                    float de = Math.abs(elev - o.elev) - (c.hh + o.hh);
+                    // margines: frazy nigdy się nie stykają (żeby słowa się nie zlewały, np. "blokto")
+                    float dy = Math.abs(MathHelper.wrapDegrees(yaw - o.yaw)) - (c.hw + o.hw) - sizeDeg * 0.9f;
+                    float de = Math.abs(elev - o.elev) - (c.hh + o.hh) - sizeDeg * 0.25f;
                     sep = Math.min(sep, Math.max(dy, de));
                 }
                 float score = Math.min(sep, 4f) - 0.02f * Math.abs(elev - base);
