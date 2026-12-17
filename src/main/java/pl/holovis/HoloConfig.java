@@ -126,7 +126,7 @@ public class HoloConfig {
     public boolean cinematic = false;
     public boolean cinDemo = false;          // podgląd bez Spotify (własny tekst demo)
     public boolean cinGlow = true;           // poświata zaśpiewanych liter
-    public float cinHeight = 0.45f, cinSize = 0.5f, cinSpread = 0.5f, cinLinger = 0.5f;
+    public float cinHeight = 0.3f, cinSize = 0.5f, cinSpread = 0.4f, cinLinger = 0.5f;
     public int lyricOffset = 0;              // ms: korekta synchronizacji tekstu (+ = tekst później)
     public ColorSetting cinColor = new ColorSetting(0xA78BFA);
     public ColorSetting cinTextColor = new ColorSetting(0xFFFFFF);   // kolor napisów
