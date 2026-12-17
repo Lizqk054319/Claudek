@@ -122,6 +122,14 @@ public class HoloConfig {
     public int espStyle = 2;   // 0 pierścień, 1 okrąg pod nogami, 2 duszki, 3 aura
     public ColorSetting espColor = new ColorSetting(0xB04CFF);
     public float espTrail = 1f;   // grubość smug duszków
+    // Cinematic Text: tekst piosenki ze Spotify na niebie
+    public boolean cinematic = false;
+    public boolean cinDemo = false;          // podgląd bez Spotify (własny tekst demo)
+    public boolean cinFollow = true;         // tekst powoli podąża za kamerą
+    public boolean cinGlow = true;           // poświata zaśpiewanych liter
+    public boolean cinContext = true;        // poprzednia i następna linia
+    public float cinHeight = 0.45f, cinSize = 0.5f;
+    public ColorSetting cinColor = new ColorSetting(0xA78BFA);
     // Celownik, Keystrokes, Niskie HP (2.0)
     public boolean crosshair = false;
     public int chStyle = 2;              // 0 krzyżyk, 1 kropka, 2 krzyżyk z kropką, 3 okrąg

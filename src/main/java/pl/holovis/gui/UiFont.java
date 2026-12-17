@@ -23,7 +23,7 @@ import java.util.Map;
  * z wygładzaniem, i rysowane 1:1 na pełnych pikselach. Dzięki temu nie ma rozmycia ani "schodków"
  * przy żadnej skali. Czcionka: Poppins (licencja OFL).
  */
-final class UiFont {
+public final class UiFont {
     private UiFont() {}
 
     private static final int ATLAS = 1024;
@@ -81,19 +81,21 @@ final class UiFont {
     }
 
     /** Krój w konkretnym rozmiarze (piksele em) z własnym atlasem liter. */
-    static final class Face {
+    public static final class Face {
         final Typeface tf;
-        final int px;
-        final float scale;
-        final int baseline;         // piksele od góry wiersza do linii bazowej
+        public final int px;
+        public final float scale;
+        public final int baseline;  // piksele od góry wiersza do linii bazowej
         final Map<Integer, int[]> glyphs = new HashMap<>();  // cp -> {u, v, w, h, xoff, yoff}
         final NativeImage img;
         final NativeImageBackedTexture tex;
-        final Identifier id;
+        public final Identifier id;
         int penX = 1, penY = 1, rowH = 0;
-        boolean dirty;
+        boolean dirty, linear;
 
-        Face(Typeface tf, int px) {
+        Face(Typeface tf, int px) { this(tf, px, ""); }
+
+        Face(Typeface tf, int px, String tag) {
             this.tf = tf;
             this.px = px;
             this.scale = STBTruetype.stbtt_ScaleForMappingEmToPixels(tf.info, px);
@@ -101,7 +103,7 @@ final class UiFont {
             this.img = new NativeImage(ATLAS, ATLAS, false);
             for (int y = 0; y < ATLAS; y++) for (int x = 0; x < ATLAS; x++) img.setColorArgb(x, y, 0x00FFFFFF);
             this.tex = new NativeImageBackedTexture(img);
-            this.id = Identifier.of("holovis", "dyn/font_" + tf.name + "_" + px);
+            this.id = Identifier.of("holovis", "dyn/font_" + tf.name + "_" + px + tag);
             MinecraftClient.getInstance().getTextureManager().registerTexture(id, tex);
             // od razu zwykłe znaki i polskie litery: mniej przesyłania tekstury w trakcie gry
             String pre = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
@@ -109,7 +111,8 @@ final class UiFont {
             for (int i = 0; i < pre.length(); i++) glyph(pre.charAt(i));
         }
 
-        int[] glyph(int cp) {
+        /** {u, v, szer, wys, przesunięcie x, przesunięcie y} glifu w atlasie (piksele). */
+        public int[] glyph(int cp) {
             int[] g = glyphs.get(cp);
             if (g != null) return g;
             int gi = tf.glyph(cp)[0];
@@ -153,8 +156,17 @@ final class UiFont {
             return g;
         }
 
-        void uploadIfDirty() {
-            if (dirty) { tex.upload(); dirty = false; }
+        /** Przesunięcie pióra po znaku (piksele). */
+        public float advance(int cp) { return tf.glyph(cp)[1] * scale; }
+
+        public static final int ATLAS_SIZE = ATLAS;
+
+        public void uploadIfDirty() {
+            if (dirty) {
+                tex.upload();                       // upload ustawia filtr najbliższego piksela...
+                if (linear) tex.setFilter(true, false);   // ...więc dla tekstu 3D przywracamy wygładzanie
+                dirty = false;
+            }
         }
     }
 
@@ -229,6 +241,24 @@ final class UiFont {
             }
             pen += f.tf.glyph(cp)[1] * f.scale;
         }
+    }
+
+    private static Face world, worldBold;
+
+    /**
+     * Krój do tekstu w świecie 3D (Cinematic Text): duże litery i wygładzanie dwuliniowe tekstury,
+     * żeby z daleka nie migotały. null, gdy czcionka niedostępna.
+     */
+    public static Face worldFace(boolean b) {
+        if (!ready()) return null;
+        Face f = b ? worldBold : world;
+        if (f == null) {
+            f = new Face(tf(b), 56, "_world");
+            f.linear = true;
+            f.dirty = true;
+            if (b) worldBold = f; else world = f;
+        }
+        return f;
     }
 
     static float width(String s, float size, boolean b) {

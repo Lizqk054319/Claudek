@@ -142,9 +142,15 @@ public final class Ui {
     /** Ćwiartka koła/pierścienia z atlasu: qx,qy = 0/1 (lewa/prawa, górna/dolna połowa). */
     private static void corner(net.minecraft.client.render.VertexConsumer v, org.joml.Matrix4f m, int[] rg, int x, int y, int R,
                                int qx, int qy, int col) {
+        corner(v, m, rg, x, y, R, qx, qy, col, col, col, col);
+    }
+
+    /** Ćwiartka z kolorami w rogach (gradient przechodzi przez zaokrąglenie bez pasków). */
+    private static void corner(net.minecraft.client.render.VertexConsumer v, org.joml.Matrix4f m, int[] rg, int x, int y, int R,
+                               int qx, int qy, int tl, int tr, int br, int bl) {
         float u0 = (rg[0] + qx * R) / (float) AT, v0 = (rg[1] + qy * R) / (float) AT;
         float u1 = u0 + R / (float) AT, v1 = v0 + R / (float) AT;
-        q(v, m, x, y, x + R, y + R, u0, v0, u1, v1, col, col, col, col);
+        q(v, m, x, y, x + R, y + R, u0, v0, u1, v1, tl, tr, br, bl);
     }
 
     /** Zaokrąglony prostokąt w jednolitym kolorze (ARGB). */
@@ -226,10 +232,22 @@ public final class Ui {
             int cl = mode == 1 ? lerp(c1, c2, fr) : c1, cr = mode == 1 ? lerp(c1, c2, 1f - fr) : c1;
             int ct = mode == 2 ? lerp(c1, c2, fb) : c1, cb = mode == 2 ? lerp(c1, c2, 1f - fb) : c1;
             if (R > 0) {
-                corner(v, m, rg, x0, y0, R, 0, 0, mode == 1 ? L : T);
-                corner(v, m, rg, x1 - R, y0, R, 1, 0, mode == 1 ? Rr : T);
-                corner(v, m, rg, x0, y1 - R, R, 0, 1, mode == 1 ? L : B);
-                corner(v, m, rg, x1 - R, y1 - R, R, 1, 1, mode == 1 ? Rr : B);
+                if (mode == 1) {          // gradient poziomy: rogi płynnie od koloru krawędzi do koloru pasa
+                    corner(v, m, rg, x0, y0, R, 0, 0, L, cl, cl, L);
+                    corner(v, m, rg, x1 - R, y0, R, 1, 0, cr, Rr, Rr, cr);
+                    corner(v, m, rg, x0, y1 - R, R, 0, 1, L, cl, cl, L);
+                    corner(v, m, rg, x1 - R, y1 - R, R, 1, 1, cr, Rr, Rr, cr);
+                } else if (mode == 2) {   // gradient pionowy: rogi płynnie od góry do pasa środkowego
+                    corner(v, m, rg, x0, y0, R, 0, 0, T, T, ct, ct);
+                    corner(v, m, rg, x1 - R, y0, R, 1, 0, T, T, ct, ct);
+                    corner(v, m, rg, x0, y1 - R, R, 0, 1, cb, cb, B, B);
+                    corner(v, m, rg, x1 - R, y1 - R, R, 1, 1, cb, cb, B, B);
+                } else {
+                    corner(v, m, rg, x0, y0, R, 0, 0, c1);
+                    corner(v, m, rg, x1 - R, y0, R, 1, 0, c1);
+                    corner(v, m, rg, x0, y1 - R, R, 0, 1, c1);
+                    corner(v, m, rg, x1 - R, y1 - R, R, 1, 1, c1);
+                }
             }
             if (mode == 1) {
                 // lewy i prawy pas (między rogami) + środek z gradientem poziomym

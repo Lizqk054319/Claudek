@@ -110,6 +110,41 @@ public class Screenshots implements FabricClientGameTest {
             srv.runCommand("gamemode spectator @a");
             srv.runCommand("effect clear @a");
 
+            // ---- Cinematic Text (tryb podglądu z własnym tekstem demo, bez Spotify) ----
+            menu(ctx, "Client", "Cinematic Text", "14_menu_cinematic");
+            ctx.setScreen(() -> null);
+            ctx.runOnClient(mc -> {
+                HoloConfig c = HoloConfig.get();
+                c.cinematic = true; c.cinDemo = true; c.spotify = true; c.keystrokes = false;
+            });
+            look(ctx, srv, "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -90 -18");
+            ctx.waitTicks(30);
+            ctx.takeScreenshot("15_cinematic_tytul");
+            ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(9000); pl.holovis.gui.CinematicText.skipIntro(); });
+            ctx.waitTicks(20);
+            ctx.takeScreenshot("16_cinematic_dzien");
+            look(ctx, srv, "12700", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ 90 -18");
+            ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(1500); pl.holovis.gui.CinematicText.skipIntro(); });
+            ctx.waitTicks(20);
+            ctx.takeScreenshot("17_cinematic_zachod");
+            look(ctx, srv, "18000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -90 -18");
+            ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(16000); pl.holovis.gui.CinematicText.skipIntro(); });
+            ctx.waitTicks(20);
+            ctx.takeScreenshot("18_cinematic_noc");
+            // karta Spotify w czacie (T) - przypięta, jakby kursor był nad elementem
+            look(ctx, srv, "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -90 -18");
+            ctx.setScreen(() -> new net.minecraft.client.gui.screen.ChatScreen(""));
+            ctx.runOnClient(mc -> { pl.holovis.SpotifyOverlay.pinned = true; pl.holovis.Spotify.demoAt(9500); });
+            ctx.waitTicks(25);
+            ctx.takeScreenshot("19_spotify_czat");
+            ctx.runOnClient(mc -> {
+                pl.holovis.SpotifyOverlay.pinned = false;
+                HoloConfig c = HoloConfig.get();
+                c.cinematic = false; c.cinDemo = false; c.spotify = false;
+                pl.holovis.Spotify.setDemo(false);
+            });
+            ctx.setScreen(() -> null);
+
             // ---- świat: bez efektów / z efektami ----
             scene(ctx, srv, "10_poludnie", "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~30 ~ -90 8");
             scene(ctx, srv, "20_zachod", "12600", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~30 ~ 90 -4");

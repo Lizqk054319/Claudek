@@ -307,6 +307,7 @@ public class HoloVisClient implements ClientModInitializer {
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.JUMP, () -> JumpCircles.render(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.PARTICLES, () -> WorldParticles.render(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.TARGET_PROJ, () -> TargetHud.project(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.CINEMATIC, () -> pl.holovis.gui.CinematicText.render(c)));
         WorldRenderEvents.BEFORE_ENTITIES.register(c -> Perf.run(Perf.POSTFX_PRE, () -> PostFx.onBeforeEntities(c)));
         WorldRenderEvents.END.register(c -> Perf.run(Perf.POSTFX, () -> PostFx.onWorldEnd(c)));
         HudRenderCallback.EVENT.register((d, t) -> Perf.run(Perf.HUD, () -> {

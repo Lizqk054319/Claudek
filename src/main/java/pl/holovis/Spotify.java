@@ -40,7 +40,32 @@ public final class Spotify {
     private static int gen;
 
     // ------------------------------------------------------------------
+    /** Tryb demo (podgląd Cinematic Text bez Spotify): udawany utwór z własnym tekstem KosaVisuals, odtwarzany w pętli. */
+    public static volatile boolean demo;
+
+    public static synchronized void setDemo(boolean on) {
+        if (demo == on) return;
+        demo = on;
+        if (on) {
+            running = true; playing = true; hasTimeline = true;
+            durMs = Lyrics.DEMO_LEN;
+            title = "Złote niebo"; artist = "KosaVisuals (demo)"; track = artist + " - " + title;
+            posMs = 0; posStamp = System.nanoTime();
+            Lyrics.demo();
+        } else {
+            running = false; playing = false; hasTimeline = false;
+            title = ""; artist = ""; track = "";
+            Lyrics.reset();
+        }
+    }
+
+    /** Tryb demo: przeskok do danego miejsca "utworu" (ms). */
+    public static void demoAt(long ms) {
+        if (demo) posStamp = System.nanoTime() - ms * 1_000_000L;
+    }
+
     public static long position() {
+        if (demo) return ((System.nanoTime() - posStamp) / 1_000_000L) % Math.max(1, durMs);
         long p = posMs + (playing ? (System.nanoTime() - posStamp) / 1_000_000L : 0);
         long d = durMs;
         return Math.max(0, d > 0 ? Math.min(p, d) : p);
@@ -52,7 +77,7 @@ public final class Spotify {
             Runtime.getRuntime().addShutdownHook(new Thread(Spotify::shutdown));
         }
         HoloConfig c = HoloConfig.get();
-        boolean want = c.spotify || c.ytMusic;
+        boolean want = c.spotify || c.cinematic;
         if (want && active && !bridgeMode().equals(runningMode)) stop();
         if (want) start(); else stop();
     }
@@ -109,6 +134,7 @@ public final class Spotify {
         gen++;
         if (bridge != null) { bridge.destroy(); bridge = null; }
         if (legacyPoller != null) { legacyPoller.destroy(); legacyPoller = null; }
+        if (demo) return;   // podgląd Cinematic Text trwa niezależnie od mostu
         running = false;
         playing = false;
         hasTimeline = false;
@@ -311,6 +337,7 @@ public final class Spotify {
     }
 
     private static void handleBridge(String line) {
+        if (demo) return;
         String[] f = line.split("\t", 8);
         if (f.length >= 2 && f[1].equals("0")) {
             running = false;
@@ -398,6 +425,7 @@ public final class Spotify {
                 String line;
                 while (my == gen && (line = r.readLine()) != null) {
                     if (!line.isEmpty() && line.charAt(0) == '\uFEFF') line = line.substring(1);
+                    if (demo) continue;
                     if (line.startsWith("T|")) {
                         String t = line.substring(2).trim();
                         running = true;
@@ -426,6 +454,7 @@ public final class Spotify {
                 : new String[]{"playerctl", "-p", "spotify", "metadata", "--format", "{{artist}} - {{title}}|{{status}}"};
         while (my == gen) {
             String out = run(cmd);
+            if (demo) { try { Thread.sleep(2000); } catch (InterruptedException e) { return; } continue; }
             int i = out.lastIndexOf('|');
             if (out.isEmpty() || i < 0) {
                 running = false;

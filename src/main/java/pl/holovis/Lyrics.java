@@ -22,7 +22,64 @@ import java.util.regex.Pattern;
 public final class Lyrics {
     private Lyrics() {}
 
-    public record Line(long t, String text) {}
+    /** Linia tekstu: czas startu (ms), tekst i opcjonalnie czasy startu każdego znaku (rozszerzony LRC ze słowami). */
+    public record Line(long t, String text, long[] charT) {
+        public Line(long t, String text) { this(t, text, null); }
+    }
+
+    private static final Pattern WORD = Pattern.compile("<(\\d{1,3}):(\\d{1,2}(?:[.:]\\d{1,3})?)>");
+
+    /**
+     * Ile znaków linii idx jest już "zaśpiewanych" w chwili pos (ułamek = częściowo podświetlona litera).
+     * Z czasami słów (rozszerzony LRC) - dokładnie; bez nich - równomiernie przez czas śpiewania linii.
+     */
+    public static float lit(List<Line> l, int idx, long pos) {
+        if (idx < 0 || idx >= l.size()) return 0f;
+        Line ln = l.get(idx);
+        int n = ln.text().length();
+        if (n == 0) return 0f;
+        long next = idx + 1 < l.size() ? l.get(idx + 1).t() : ln.t() + 4000;
+        if (ln.charT() != null && ln.charT().length == n) {
+            long[] ct = ln.charT();
+            int k = -1;
+            for (int i = 0; i < n; i++) { if (ct[i] <= pos) k = i; else break; }
+            if (k < 0) return 0f;
+            long end = k + 1 < n ? ct[k + 1] : Math.min(next, ct[k] + 400);
+            float f = end > ct[k] ? (pos - ct[k]) / (float) (end - ct[k]) : 1f;
+            return k + Math.max(0f, Math.min(1f, f));
+        }
+        long span = Math.max(300, next - ln.t());
+        // śpiewanie zwykle kończy się chwilę przed następną linią
+        long sing = Math.min(span, Math.max(600, Math.min((long) (span * 0.85f), n * 140L + 300)));
+        float p = (pos - ln.t()) / (float) sing;
+        return Math.max(0f, Math.min(1f, p)) * n;
+    }
+
+    /** Tekst przykładowy (bez Spotify): własne linijki KosaVisuals do podglądu Cinematic Text. */
+    public static final String[] DEMO = {
+            "Nad miastem płonie złote niebo",
+            "Kosa tnie powietrze, cisza gra",
+            "Każdy blok to nowa historia",
+            "",
+            "A noc rozświetla nam drogę",
+            "Świat zbudowany z marzeń",
+            "Leci dalej, nie zatrzyma się"};
+    public static final long DEMO_STEP = 3600, DEMO_LEN = DEMO_STEP * 7 + 1500;
+
+    /** Czyści tekst (np. po wyłączeniu demo); następny utwór pobierze się od nowa. */
+    public static void reset() {
+        synchronized (Lyrics.class) { key = ""; }
+        lines = List.of();
+        state = 0;
+    }
+
+    public static void demo() {
+        List<Line> l = new ArrayList<>();
+        for (int i = 0; i < DEMO.length; i++) l.add(new Line(800 + i * DEMO_STEP, DEMO[i]));
+        synchronized (Lyrics.class) { key = "\tdemo"; }
+        lines = l;
+        state = 2;
+    }
 
     /** 0 brak, 1 ładowanie, 2 zsynchronizowany, 3 zwykły tekst, 4 nie znaleziono */
     public static volatile int state = 0;
@@ -107,8 +164,49 @@ public final class Lyrics {
                 end = m.end();
             }
             if (times.isEmpty()) continue;
-            String text = raw.substring(end).trim();
-            for (long t : times) out.add(new Line(t, text));
+            String rest = raw.substring(end);
+            String text;
+            long[] charT = null;
+            Matcher wm = WORD.matcher(rest);
+            if (wm.find()) {
+                // rozszerzony LRC: <mm:ss.xx>słowo - czasy pojedynczych słów
+                StringBuilder sb = new StringBuilder();
+                List<Long> ct = new ArrayList<>();
+                wm.reset();
+                int last = 0;
+                long curT = -1;
+                while (true) {
+                    boolean found = wm.find();
+                    String seg = rest.substring(last, found ? wm.start() : rest.length());
+                    for (int i = 0; i < seg.length(); i++) { sb.append(seg.charAt(i)); ct.add(curT); }
+                    if (!found) break;
+                    double sec = Double.parseDouble(wm.group(2).replace(':', '.'));
+                    curT = (long) (Long.parseLong(wm.group(1)) * 60000L + sec * 1000);
+                    last = wm.end();
+                }
+                // znaki przed pierwszym znacznikiem dostają czas linii; spacje na brzegach obcinamy razem z czasami
+                String full = sb.toString();
+                int a = 0, b = full.length();
+                while (a < b && full.charAt(a) == ' ') a++;
+                while (b > a && full.charAt(b - 1) == ' ') b--;
+                text = full.substring(a, b);
+                charT = new long[text.length()];
+                for (int i = 0; i < charT.length; i++) {
+                    long v = ct.get(a + i);
+                    charT[i] = v < 0 ? times.get(0) : v;
+                }
+                // w obrębie słowa litery rozkładamy równo do startu następnego słowa
+                for (int i = 0; i < charT.length; ) {
+                    int j = i;
+                    while (j < charT.length && charT[j] == charT[i]) j++;
+                    long nextT = j < charT.length ? charT[j] : charT[i] + 350;
+                    for (int k = i; k < j; k++) charT[k] = charT[i] + (nextT - charT[i]) * (k - i) / Math.max(1, j - i);
+                    i = j;
+                }
+            } else {
+                text = rest.trim();
+            }
+            for (long t : times) out.add(new Line(t, text, charT));
         }
         out.sort(Comparator.comparingLong(Line::t));
         return out;

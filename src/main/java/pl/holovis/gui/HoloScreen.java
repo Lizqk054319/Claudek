@@ -356,6 +356,24 @@ public class HoloScreen extends Screen {
         colorRow(sp, "Kolor gradientu", c.spColor2, PRESETS, null, false);
         sp.s.add(new InfoSet("Czat: najedź na Spotify", "= tekst i przewijanie", "[ ] \\ = skok / pauza"));
 
+        Module cin = new Module("Cinematic Text", () -> c.cinematic, v -> { c.cinematic = v; if (!v) { c.cinDemo = false; Spotify.setDemo(false); } Spotify.sync(); });
+        cin.s.add(new LiveInfoSet(() -> Spotify.demo ? "Podgląd: tekst demo"
+                : !Spotify.running ? "Nie wykryto Spotify"
+                : switch (pl.holovis.Lyrics.state) {
+                    case 1 -> "Wczytywanie tekstu…";
+                    case 2 -> "Tekst zsynchronizowany";
+                    case 3 -> "Tekst bez czasów linii";
+                    default -> "Brak tekstu dla utworu";
+                }));
+        cin.s.add(new ToggleSet("Podgląd (bez Spotify)", () -> c.cinDemo, v -> { c.cinDemo = v; Spotify.setDemo(v && c.cinematic); }));
+        cin.s.add(new SliderSet("Rozmiar", () -> c.cinSize, v -> c.cinSize = v, null, v -> (int) (60 + v * 100) + "%"));
+        cin.s.add(new SliderSet("Wysokość na niebie", () -> c.cinHeight, v -> c.cinHeight = v, null, v -> Math.round(8 + 37 * v) + "°"));
+        cin.s.add(new ToggleSet("Podąża za kamerą", () -> c.cinFollow, v -> c.cinFollow = v));
+        cin.s.add(new ToggleSet("Poświata liter", () -> c.cinGlow, v -> c.cinGlow = v));
+        cin.s.add(new ToggleSet("Linia poprzednia i następna", () -> c.cinContext, v -> c.cinContext = v));
+        colorRow(cin, "Kolor poświaty", c.cinColor, PRESETS, null, false);
+        cin.s.add(new InfoSet("Tekst piosenki na niebie;", "linia świeci litera po literze.", "Synchronizacja: Windows 10/11."));
+
         Module th = new Module("TargetHUD", () -> c.targetHud, v -> c.targetHud = v);
         th.s.add(new ToggleSet("Track player", () -> c.tgTrack, v -> c.tgTrack = v));
         th.s.add(new ToggleSet("Serca", () -> c.targetHearts, v -> c.targetHearts = v));
@@ -441,6 +459,7 @@ public class HoloScreen extends Screen {
         kt.s.add(new InfoSet("Neonowe K przy nicku", "(nad głową i w TAB).", "Widać je u siebie i u bota", "UwU_Lizaczek."));
         cl.mods.add(kt);
         cl.mods.add(sp);   // Spotify w kategorii Client
+        cl.mods.add(cin);
 
         Module perf = new Module("Wydajność", null, null);
         perf.s.add(new LiveInfoSet(() -> pl.holovis.Perf.fmt(pl.holovis.Perf.totalMs()) + " ms na klatkę", "CPU"));
@@ -557,6 +576,7 @@ public class HoloScreen extends Screen {
             java.util.Map.entry("Rozmycie klienta", "Rozmycie gry za menu"),
             java.util.Map.entry("Kosa Nametag", "Neonowe K przy nicku"),
             java.util.Map.entry("Spotify", "Aktualny utwór i sterowanie"),
+            java.util.Map.entry("Cinematic Text", "Tekst piosenki na niebie, litera po literze"),
             java.util.Map.entry("Keystrokes", "Klawisze WASD, mysz i CPS"),
             java.util.Map.entry("Celownik", "Własny, ostry celownik"),
             java.util.Map.entry("Niskie HP", "Czerwone krawędzie przy małym życiu"),
