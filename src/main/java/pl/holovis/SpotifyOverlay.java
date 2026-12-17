@@ -154,7 +154,7 @@ public final class SpotifyOverlay {
 
         // ---- karta ----
         Ui.shadow(c, 0, 0, W, H, 14, 0.9f * a);
-        Ui.rrect(c, 0, 0, W, H, 14, col(BG, 0.96f * a));
+        Ui.rrect(c, 0, 0, W, H, 14, col(BG, 0.985f * a));
         Ui.rrectV(c, 0, 0, W, 70, 14, col(c1, 0.13f * a), col(c1, 0f));
         Ui.outline(c, 0, 0, W, H, 14, col(0xFFFFFF, 0.07f * a));
 

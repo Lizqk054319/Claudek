@@ -232,7 +232,9 @@ public final class CinematicText {
                     if (txt == null) {
                         if (pass == 1 && glowOn && amt > 0.01f && cp != ' ' && glow != null) {
                             float cx = (gx0 + gx1) / 2f, cy = (gy0 + gy1) / 2f - rise;
+                            back = emWorld0 * 0.04f;   // poświata za literami: świeci wokół nich, nie miga na nich
                             sprite(glow, m, cx, cy, f.px * k * 0.75f, addCol(acc, 0.22f * amt * a));
+                            back = 0f;
                         }
                     } else if (pass == 0) {
                         // delikatny cień pod literą (czytelność na jasnym niebie)
