@@ -33,26 +33,76 @@ public final class Lyrics {
      * Ile znaków linii idx jest już "zaśpiewanych" w chwili pos (ułamek = częściowo podświetlona litera).
      * Z czasami słów (rozszerzony LRC) - dokładnie; bez nich - równomiernie przez czas śpiewania linii.
      */
+    /** Czasy liter wyliczone dla bieżącej listy linii (liczone raz na linię). */
+    private static final java.util.Map<Line, long[]> TIMES = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+    private static List<Line> timesFor;
+
+    /** Koniec linii: początek następnej (albo +4 s dla ostatniej). */
+    public static long lineEnd(List<Line> l, int idx) {
+        Line ln = l.get(idx);
+        return idx + 1 < l.size() ? l.get(idx + 1).t() : ln.t() + 4000;
+    }
+
+    /**
+     * Czas startu każdej litery linii (tablica n+1: ostatni element = koniec śpiewania).
+     * Gdy plik ma czasy słów - używamy ich. Gdy ma tylko czas linii - rozkładamy litery na cały czas
+     * do następnej linii (śpiew zwykle wypełnia linię), z wagami: samogłoski trwają dłużej, spacja krócej,
+     * po przecinku/kropce krótka pauza. Tylko przy długiej przerwie po linii (np. solo) śpiew kończy się wcześniej.
+     */
+    public static long[] charTimes(List<Line> l, int idx) {
+        if (timesFor != l) { TIMES.clear(); timesFor = l; }
+        Line ln = l.get(idx);
+        long[] cached = TIMES.get(ln);
+        if (cached != null) return cached;
+        String s = ln.text();
+        int n = s.length();
+        long next = lineEnd(l, idx);
+        long[] out = new long[n + 1];
+        if (ln.charT() != null && ln.charT().length == n) {
+            System.arraycopy(ln.charT(), 0, out, 0, n);
+            out[n] = n > 0 ? Math.min(next, out[n - 1] + 450) : ln.t();
+        } else {
+            float[] w = new float[n];
+            float total = 0f;
+            for (int i = 0; i < n; i++) {
+                char ch = Character.toLowerCase(s.charAt(i));
+                float wi;
+                if (ch == ' ') wi = 0.45f;
+                else if (",.;:!?…".indexOf(ch) >= 0) wi = 1.6f;          // oddech po frazie
+                else if ("aeiouyąęóáéíúàèìòùäöü".indexOf(ch) >= 0) wi = 1.35f;  // samogłoski są przeciągane
+                else if (Character.isLetterOrDigit(ch)) wi = 1f;
+                else wi = 0.3f;
+                w[i] = wi;
+                total += wi;
+            }
+            long span = Math.max(400, next - ln.t());
+            long natural = (long) (total * 125f) + 700;            // spokojne tempo śpiewu
+            long sing = span <= natural * 1.6f ? (long) (span * 0.92f) : (long) (natural * 1.25f);   // długa przerwa po linii: śpiew kończy się wcześniej
+            sing = Math.max(300, Math.min(sing, span));
+            float acc = 0f;
+            for (int i = 0; i < n; i++) {
+                out[i] = ln.t() + (long) (sing * (acc / total));
+                acc += w[i];
+            }
+            out[n] = ln.t() + sing;
+        }
+        TIMES.put(ln, out);
+        return out;
+    }
+
+    /** Ile liter linii jest już zaśpiewanych (część ułamkowa = litera w trakcie). */
     public static float lit(List<Line> l, int idx, long pos) {
         if (idx < 0 || idx >= l.size()) return 0f;
-        Line ln = l.get(idx);
-        int n = ln.text().length();
+        int n = l.get(idx).text().length();
         if (n == 0) return 0f;
-        long next = idx + 1 < l.size() ? l.get(idx + 1).t() : ln.t() + 4000;
-        if (ln.charT() != null && ln.charT().length == n) {
-            long[] ct = ln.charT();
-            int k = -1;
-            for (int i = 0; i < n; i++) { if (ct[i] <= pos) k = i; else break; }
-            if (k < 0) return 0f;
-            long end = k + 1 < n ? ct[k + 1] : Math.min(next, ct[k] + 400);
-            float f = end > ct[k] ? (pos - ct[k]) / (float) (end - ct[k]) : 1f;
-            return k + Math.max(0f, Math.min(1f, f));
-        }
-        long span = Math.max(300, next - ln.t());
-        // śpiewanie zwykle kończy się chwilę przed następną linią
-        long sing = Math.min(span, Math.max(600, Math.min((long) (span * 0.85f), n * 140L + 300)));
-        float p = (pos - ln.t()) / (float) sing;
-        return Math.max(0f, Math.min(1f, p)) * n;
+        long[] ct = charTimes(l, idx);
+        if (pos < ct[0]) return 0f;
+        if (pos >= ct[n]) return n;
+        int k = 0;
+        while (k + 1 < n && ct[k + 1] <= pos) k++;
+        long end = ct[k + 1];
+        float f = end > ct[k] ? (pos - ct[k]) / (float) (end - ct[k]) : 1f;
+        return k + Math.max(0f, Math.min(1f, f));
     }
 
     /** Tekst przykładowy (bez Spotify): własne linijki KosaVisuals do podglądu Cinematic Text. */
@@ -106,7 +156,7 @@ public final class Lyrics {
         List<Line> l = lines;
         int idx = -1;
         for (int i = 0; i < l.size(); i++) {
-            if (l.get(i).t() <= posMs + 250) idx = i; else break;
+            if (l.get(i).t() <= posMs) idx = i; else break;
         }
         return idx;
     }

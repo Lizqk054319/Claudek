@@ -64,6 +64,11 @@ public final class Spotify {
         if (demo) posStamp = System.nanoTime() - ms * 1_000_000L;
     }
 
+    /** Pozycja do tekstów piosenek: z ręczną korektą synchronizacji (Spotify → Przesunięcie tekstu). */
+    public static long lyricPos() {
+        return position() - (demo ? 0 : HoloConfig.get().lyricOffset);   // dodatnia korekta = tekst później
+    }
+
     public static long position() {
         if (demo) return ((System.nanoTime() - posStamp) / 1_000_000L) % Math.max(1, durMs);
         long p = posMs + (playing ? (System.nanoTime() - posStamp) / 1_000_000L : 0);
@@ -353,12 +358,18 @@ public final class Spotify {
             String ar = f[5].trim(), ti = f[6].trim();
             fromBrowser = f.length >= 8 && f[7].trim().equals("1");
             if (fromBrowser && ar.endsWith(" - Topic")) ar = ar.substring(0, ar.length() - 8);
+            // Wygładzanie: drobne różnice (opóźnienie mostu, zaokrąglenia Windows) korygujemy łagodnie,
+            // żeby litery nie szarpały; duże (przewinięcie, nowy utwór, pauza) przyjmujemy od razu.
+            boolean same = running && playing && st == 4 && hasTimeline && ti.equals(title) && ar.equals(artist);
+            long predicted = position();
+            long now = System.nanoTime();
+            if (same && Math.abs(pos - predicted) < 350) posMs = predicted + (pos - predicted) / 4;
+            else posMs = pos;
+            posStamp = now;
             running = true;
             hasTimeline = dur > 0;
             playing = st == 4;
             durMs = dur;
-            posMs = pos;
-            posStamp = System.nanoTime();
             artist = ar;
             title = ti;
             track = ar.isEmpty() ? ti : ar + " - " + ti;

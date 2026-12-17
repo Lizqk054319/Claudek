@@ -281,7 +281,7 @@ public final class SpotifyOverlay {
         if (st == 1) { center(c, "Wczytywanie tekstu…", mid - 5, col(DIM, a)); return; }
         if (st == 4 || st == 0 || lines.isEmpty()) { center(c, "Brak tekstu dla tego utworu", mid - 5, col(DIM, a)); return; }
 
-        long pos = Spotify.position();
+        long pos = Spotify.lyricPos();
         int cur = st == 2 ? Lyrics.indexAt(pos) : -1;
         float target;
         if (st == 2) target = Math.max(0, cur);

@@ -92,17 +92,32 @@ public final class UiFont {
         public final Identifier id;
         int penX = 1, penY = 1, rowH = 0;
         boolean dirty, linear;
+        private final int pad;
+        private NativeImage[] mips;
+        private static final int MIPS = 4;
 
         Face(Typeface tf, int px) { this(tf, px, ""); }
 
-        Face(Typeface tf, int px, String tag) {
+        Face(Typeface tf, int px, String tag) { this(tf, px, tag, false); }
+
+        Face(Typeface tf, int px, String tag, boolean world) {
             this.tf = tf;
+            this.linear = world;
+            this.pad = world ? 10 : 1;          // tekst 3D: odstęp między literami, żeby mipmapy się nie zlewały
+            this.penX = pad;
+            this.penY = pad;
             this.px = px;
             this.scale = STBTruetype.stbtt_ScaleForMappingEmToPixels(tf.info, px);
             this.baseline = Math.round(px * 0.81f);
             this.img = new NativeImage(ATLAS, ATLAS, false);
             for (int y = 0; y < ATLAS; y++) for (int x = 0; x < ATLAS; x++) img.setColorArgb(x, y, 0x00FFFFFF);
             this.tex = new NativeImageBackedTexture(img);
+            if (world) {
+                // mipmapy: gładkie pomniejszanie liter z daleka (bez "rwania" krawędzi)
+                com.mojang.blaze3d.platform.TextureUtil.prepareImage(tex.getGlId(), MIPS, ATLAS, ATLAS);
+                mips = new NativeImage[MIPS];
+                for (int l = 1; l <= MIPS; l++) mips[l - 1] = new NativeImage(ATLAS >> l, ATLAS >> l, false);
+            }
             this.id = Identifier.of("holovis", "dyn/font_" + tf.name + "_" + px + tag);
             MinecraftClient.getInstance().getTextureManager().registerTexture(id, tex);
             // od razu zwykłe znaki i polskie litery: mniej przesyłania tekstury w trakcie gry
@@ -128,8 +143,8 @@ public final class UiFont {
                 glyphs.put(cp, g);
                 return g;
             }
-            if (penX + w + 1 > ATLAS) { penX = 1; penY += rowH + 1; rowH = 0; }
-            if (penY + h + 1 > ATLAS) {          // atlas pełny (bardzo rzadkie): litera bez obrazka
+            if (penX + w + pad > ATLAS) { penX = pad; penY += rowH + pad; rowH = 0; }
+            if (penY + h + pad > ATLAS) {          // atlas pełny (bardzo rzadkie): litera bez obrazka
                 g = new int[]{0, 0, 0, 0, 0, 0};
                 glyphs.put(cp, g);
                 return g;
@@ -150,7 +165,7 @@ public final class UiFont {
             }
             g = new int[]{penX, penY, w, h, x0, y0};
             glyphs.put(cp, g);
-            penX += w + 1;
+            penX += w + pad;
             rowH = Math.max(rowH, h);
             dirty = true;
             return g;
@@ -162,11 +177,32 @@ public final class UiFont {
         public static final int ATLAS_SIZE = ATLAS;
 
         public void uploadIfDirty() {
-            if (dirty) {
-                tex.upload();                       // upload ustawia filtr najbliższego piksela...
-                if (linear) tex.setFilter(true, false);   // ...więc dla tekstu 3D przywracamy wygładzanie
-                dirty = false;
+            if (!dirty) return;
+            dirty = false;
+            if (!linear || mips == null) { tex.upload(); return; }
+            tex.bindTexture();
+            img.upload(0, 0, 0, false);
+            // poziomy mipmap: średnia z 2x2 (kolor zawsze biały, liczy się tylko krycie)
+            int[] src = new int[ATLAS * ATLAS];
+            for (int y = 0; y < ATLAS; y++) for (int x = 0; x < ATLAS; x++) src[y * ATLAS + x] = img.getColorArgb(x, y) >>> 24;
+            int sw = ATLAS;
+            for (int l = 1; l <= MIPS; l++) {
+                int dw = sw >> 1;
+                int[] dst = new int[dw * dw];
+                NativeImage mi = mips[l - 1];
+                for (int y = 0; y < dw; y++) {
+                    for (int x = 0; x < dw; x++) {
+                        int i0 = (y * 2) * sw + x * 2;
+                        int av = (src[i0] + src[i0 + 1] + src[i0 + sw] + src[i0 + sw + 1] + 2) >> 2;
+                        dst[y * dw + x] = av;
+                        mi.setColorArgb(x, y, (av << 24) | 0xFFFFFF);
+                    }
+                }
+                mi.upload(l, 0, 0, false);
+                src = dst;
+                sw = dw;
             }
+            tex.setFilter(true, true);           // trójliniowe filtrowanie
         }
     }
 
@@ -253,8 +289,7 @@ public final class UiFont {
         if (!ready()) return null;
         Face f = b ? worldBold : world;
         if (f == null) {
-            f = new Face(tf(b), 56, "_world");
-            f.linear = true;
+            f = new Face(tf(b), 96, "_world", true);
             f.dirty = true;
             if (b) worldBold = f; else world = f;
         }

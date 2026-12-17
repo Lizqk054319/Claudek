@@ -125,11 +125,11 @@ public class HoloConfig {
     // Cinematic Text: tekst piosenki ze Spotify na niebie
     public boolean cinematic = false;
     public boolean cinDemo = false;          // podgląd bez Spotify (własny tekst demo)
-    public boolean cinFollow = true;         // tekst powoli podąża za kamerą
     public boolean cinGlow = true;           // poświata zaśpiewanych liter
-    public boolean cinContext = true;        // poprzednia i następna linia
-    public float cinHeight = 0.45f, cinSize = 0.5f;
+    public float cinHeight = 0.45f, cinSize = 0.5f, cinSpread = 0.5f, cinLinger = 0.5f;
+    public int lyricOffset = 0;              // ms: korekta synchronizacji tekstu (+ = tekst później)
     public ColorSetting cinColor = new ColorSetting(0xA78BFA);
+    public ColorSetting cinTextColor = new ColorSetting(0xFFFFFF);   // kolor napisów
     // Celownik, Keystrokes, Niskie HP (2.0)
     public boolean crosshair = false;
     public int chStyle = 2;              // 0 krzyżyk, 1 kropka, 2 krzyżyk z kropką, 3 okrąg

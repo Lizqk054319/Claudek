@@ -123,14 +123,19 @@ public class Screenshots implements FabricClientGameTest {
             ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(9000); pl.holovis.gui.CinematicText.skipIntro(); });
             ctx.waitTicks(20);
             ctx.takeScreenshot("16_cinematic_dzien");
+            // obrót kamery o 35° w prawo: frazy mają zostać na niebie, nie iść za kamerą
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -55 -18");
+            ctx.waitTicks(3);
+            ctx.takeScreenshot("16b_cinematic_po_obrocie");
             look(ctx, srv, "12700", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ 90 -18");
             ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(1500); pl.holovis.gui.CinematicText.skipIntro(); });
             ctx.waitTicks(20);
             ctx.takeScreenshot("17_cinematic_zachod");
             look(ctx, srv, "18000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -90 -18");
-            ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(16000); pl.holovis.gui.CinematicText.skipIntro(); });
+            ctx.runOnClient(mc -> { HoloConfig.get().cinTextColor.set(0xFFE2A8); pl.holovis.Spotify.demoAt(16000); pl.holovis.gui.CinematicText.skipIntro(); });
             ctx.waitTicks(20);
             ctx.takeScreenshot("18_cinematic_noc");
+            ctx.runOnClient(mc -> HoloConfig.get().cinTextColor.set(0xFFFFFF));
             // karta Spotify w czacie (T) - przypięta, jakby kursor był nad elementem
             look(ctx, srv, "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -90 -18");
             ctx.setScreen(() -> new net.minecraft.client.gui.screen.ChatScreen(""));

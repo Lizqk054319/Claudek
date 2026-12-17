@@ -354,6 +354,9 @@ public class HoloScreen extends Screen {
         colorRow(sp, "Kolor", c.spColor, PRESETS, null, false);
         sp.s.add(new ToggleSet("Gradient", () -> c.spGradient, v -> c.spGradient = v));
         colorRow(sp, "Kolor gradientu", c.spColor2, PRESETS, null, false);
+        sp.s.add(new SliderSet("Przesunięcie tekstu", () -> (c.lyricOffset + 1500) / 3000f,
+                v -> c.lyricOffset = Math.round((v * 3000 - 1500) / 50f) * 50, null,
+                v -> { int ms = Math.round((v * 3000 - 1500) / 50f) * 50; return ms == 0 ? "0 ms" : (ms > 0 ? "+" : "") + ms + " ms"; }));
         sp.s.add(new InfoSet("Czat: najedź na Spotify", "= tekst i przewijanie", "[ ] \\ = skok / pauza"));
 
         Module cin = new Module("Cinematic Text", () -> c.cinematic, v -> { c.cinematic = v; if (!v) { c.cinDemo = false; Spotify.setDemo(false); } Spotify.sync(); });
@@ -368,11 +371,15 @@ public class HoloScreen extends Screen {
         cin.s.add(new ToggleSet("Podgląd (bez Spotify)", () -> c.cinDemo, v -> { c.cinDemo = v; Spotify.setDemo(v && c.cinematic); }));
         cin.s.add(new SliderSet("Rozmiar", () -> c.cinSize, v -> c.cinSize = v, null, v -> (int) (55 + v * 100) + "%"));
         cin.s.add(new SliderSet("Wysokość na niebie", () -> c.cinHeight, v -> c.cinHeight = v, null, v -> Math.round(8 + 37 * v) + "°"));
-        cin.s.add(new ToggleSet("Podąża za kamerą", () -> c.cinFollow, v -> c.cinFollow = v));
+        cin.s.add(new SliderSet("Rozrzut fraz", () -> c.cinSpread, v -> c.cinSpread = v, null, v -> Math.round(36 + 54 * v) + "°"));
+        cin.s.add(new SliderSet("Czas na niebie", () -> c.cinLinger, v -> c.cinLinger = v, null, v -> String.format("%.1f s", (800 + 2600 * v) / 1000f)));
         cin.s.add(new ToggleSet("Poświata liter", () -> c.cinGlow, v -> c.cinGlow = v));
-        cin.s.add(new ToggleSet("Linia poprzednia i następna", () -> c.cinContext, v -> c.cinContext = v));
+        cin.s.add(new SliderSet("Przesunięcie tekstu", () -> (c.lyricOffset + 1500) / 3000f,
+                v -> c.lyricOffset = Math.round((v * 3000 - 1500) / 50f) * 50, null,
+                v -> { int ms = Math.round((v * 3000 - 1500) / 50f) * 50; return ms == 0 ? "0 ms" : (ms > 0 ? "+" : "") + ms + " ms"; }));
+        colorRow(cin, "Kolor napisów", c.cinTextColor, PRESETS, null, false);
         colorRow(cin, "Kolor poświaty", c.cinColor, PRESETS, null, false);
-        cin.s.add(new InfoSet("Tekst piosenki na niebie;", "linia świeci litera po literze.", "Synchronizacja: Windows 10/11."));
+        cin.s.add(new InfoSet("Frazy piosenki rozsypane na niebie,", "świecą litera po literze. Przesunięcie:", "+ = tekst później, - = wcześniej."));
 
         Module th = new Module("TargetHUD", () -> c.targetHud, v -> c.targetHud = v);
         th.s.add(new ToggleSet("Track player", () -> c.tgTrack, v -> c.tgTrack = v));
