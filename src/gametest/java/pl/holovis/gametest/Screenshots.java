@@ -117,27 +117,48 @@ public class Screenshots implements FabricClientGameTest {
                 HoloConfig c = HoloConfig.get();
                 c.cinematic = true; c.cinDemo = true; c.spotify = true; c.keystrokes = false;
             });
-            look(ctx, srv, "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -90 -18");
+            look(ctx, srv, "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -90 0");
+            ctx.runOnClient(mc -> pl.holovis.gui.CinematicText.resetPlace());
             ctx.waitTicks(30);
             ctx.takeScreenshot("15_cinematic_tytul");
             ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(9000); pl.holovis.gui.CinematicText.skipIntro(); });
             ctx.waitTicks(20);
-            ctx.takeScreenshot("16_cinematic_dzien");
-            // obrót kamery o 35° w prawo: frazy mają zostać na niebie, nie iść za kamerą
-            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -55 -18");
+            ctx.takeScreenshot("16_cinematic_przed_graczem");
+            // obrót kamery o 40°: napisy mają zostać w miejscu
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -50 0");
             ctx.waitTicks(3);
             ctx.takeScreenshot("16b_cinematic_po_obrocie");
-            look(ctx, srv, "12700", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ 90 -18");
-            ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(1500); pl.holovis.gui.CinematicText.skipIntro(); });
+            // gracz odchodzi 12 bloków w bok i patrzy na stare miejsce: napisy jeszcze tam stoją
+            srv.runCommand("execute positioned 0 0 12 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -150 0");
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("16c_cinematic_odszedl");
+            // po ponad 5 s nowe frazy pojawiają się przed graczem w nowym miejscu
+            ctx.waitTicks(140);
+            ctx.takeScreenshot("16d_cinematic_nowe_miejsce");
+            look(ctx, srv, "12700", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ 90 0");
+            ctx.runOnClient(mc -> { pl.holovis.gui.CinematicText.resetPlace(); pl.holovis.Spotify.demoAt(1500); pl.holovis.gui.CinematicText.skipIntro(); });
             ctx.waitTicks(20);
             ctx.takeScreenshot("17_cinematic_zachod");
-            look(ctx, srv, "18000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -90 -18");
-            ctx.runOnClient(mc -> { HoloConfig.get().cinTextColor.set(0xFFE2A8); pl.holovis.Spotify.demoAt(16000); pl.holovis.gui.CinematicText.skipIntro(); });
+            look(ctx, srv, "18000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -90 0");
+            ctx.runOnClient(mc -> { pl.holovis.gui.CinematicText.resetPlace(); HoloConfig.get().cinTextColor.set(0xFFE2A8); pl.holovis.Spotify.demoAt(16000); pl.holovis.gui.CinematicText.skipIntro(); });
             ctx.waitTicks(20);
             ctx.takeScreenshot("18_cinematic_noc");
             ctx.runOnClient(mc -> HoloConfig.get().cinTextColor.set(0xFFFFFF));
+            // nowe okienko wyboru koloru
+            ctx.setScreen(() -> {
+                HoloScreen s = new HoloScreen();
+                s.showCategory("Client");
+                s.openModule("Cinematic Text");
+                return s;
+            });
+            ctx.waitTicks(20);
+            ctx.runOnClient(mc -> { if (mc.currentScreen instanceof HoloScreen hs) hs.openColor("Kolor napisów"); });
+            ctx.waitTicks(15);
+            ctx.takeScreenshot("18b_wybor_koloru");
+            ctx.setScreen(() -> null);
             // karta Spotify w czacie (T) - przypięta, jakby kursor był nad elementem
-            look(ctx, srv, "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~12 ~ -90 -18");
+            look(ctx, srv, "6000", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -90 0");
+            ctx.runOnClient(mc -> pl.holovis.gui.CinematicText.resetPlace());
             ctx.setScreen(() -> new net.minecraft.client.gui.screen.ChatScreen(""));
             ctx.runOnClient(mc -> { pl.holovis.SpotifyOverlay.pinned = true; pl.holovis.Spotify.demoAt(9500); });
             ctx.waitTicks(25);

@@ -37,25 +37,8 @@ import java.util.function.Supplier;
  * ustawieniami w kolumnach. Ciemny motyw z akcentem (domyślnie fiolet), płynne animacje.
  */
 public class HoloScreen extends Screen {
-    private static final int CELL = 3, WN = 26;                 // kółko kolorów: 26x26 komórek po 3 px
-    private static final int[] WHEEL = buildWheel();
     private static final int[] PRESETS = {0x8B5CF6, 0xC084FC, 0xFF4FD8, 0x3D7BFF, 0x00F0FF, 0x3BFF7A, 0xFFE81F, 0xFF9A1F, 0xFF3B3B, 0xFFFFFF};
     private static final int[] NEUTRALS = {0x000000, 0x0B0B11, 0x13131B, 0x1E1E2A, 0x2E2E3E, 0x808080, 0xC8C8C8, 0xECEAF5, 0xFFFFFF};
-
-    private static int[] buildWheel() {
-        int[] w = new int[WN * WN];
-        for (int j = 0; j < WN; j++) {
-            for (int i = 0; i < WN; i++) {
-                float dx = i + 0.5f - WN / 2f, dy = j + 0.5f - WN / 2f;
-                float d = (float) Math.sqrt(dx * dx + dy * dy) / (WN / 2f);
-                if (d > 1f) { w[j * WN + i] = -1; continue; }
-                float h = (float) (Math.atan2(dy, dx) / (2 * Math.PI));
-                if (h < 0) h += 1f;
-                w[j * WN + i] = HoloConfig.hsv(h, d, 1f);
-            }
-        }
-        return w;
-    }
 
     private final List<Panel> panels = new ArrayList<>();
     private final long openedAt = Util.getMeasuringTimeMs();
@@ -369,9 +352,10 @@ public class HoloScreen extends Screen {
                     default -> "Brak tekstu dla utworu";
                 }));
         cin.s.add(new ToggleSet("Podgląd (bez Spotify)", () -> c.cinDemo, v -> { c.cinDemo = v; Spotify.setDemo(v && c.cinematic); }));
-        cin.s.add(new SliderSet("Rozmiar", () -> c.cinSize, v -> c.cinSize = v, null, v -> (int) (55 + v * 100) + "%"));
-        cin.s.add(new SliderSet("Wysokość na niebie", () -> c.cinHeight, v -> c.cinHeight = v, null, v -> Math.round(8 + 37 * v) + "°"));
-        cin.s.add(new SliderSet("Rozrzut fraz", () -> c.cinSpread, v -> c.cinSpread = v, null, v -> Math.round(36 + 54 * v) + "°"));
+        cin.s.add(new SliderSet("Rozmiar liter", () -> c.cinSize, v -> c.cinSize = v, null, v -> (int) (55 + v * 100) + "%"));
+        cin.s.add(new SliderSet("Odległość od gracza", () -> c.cinDistance, v -> c.cinDistance = v, null, v -> String.format("%.1f bl.", 3 + 9 * v)));
+        cin.s.add(new SliderSet("Wysokość", () -> c.cinHeight, v -> c.cinHeight = v, null, v -> String.format("%+.1f bl.", -0.5f + 2.5f * v)));
+        cin.s.add(new SliderSet("Szerokość rozrzutu", () -> c.cinSpread, v -> c.cinSpread = v, null, v -> String.format("%.0f bl.", 4 + 10 * v)));
         cin.s.add(new SliderSet("Czas na niebie", () -> c.cinLinger, v -> c.cinLinger = v, null, v -> String.format("%.1f s", (800 + 2600 * v) / 1000f)));
         cin.s.add(new ToggleSet("Poświata liter", () -> c.cinGlow, v -> c.cinGlow = v));
         cin.s.add(new SliderSet("Przesunięcie tekstu", () -> (c.lyricOffset + 1500) / 3000f,
@@ -379,7 +363,7 @@ public class HoloScreen extends Screen {
                 v -> { int ms = Math.round((v * 3000 - 1500) / 50f) * 50; return ms == 0 ? "0 ms" : (ms > 0 ? "+" : "") + ms + " ms"; }));
         colorRow(cin, "Kolor napisów", c.cinTextColor, PRESETS, null, false);
         colorRow(cin, "Kolor poświaty", c.cinColor, PRESETS, null, false);
-        cin.s.add(new InfoSet("Frazy piosenki rozsypane na niebie,", "świecą litera po literze. Przesunięcie:", "+ = tekst później, - = wcześniej."));
+        cin.s.add(new InfoSet("Frazy piosenki stoją przed tobą;", "gdy odejdziesz na ~5 s, pojawią się", "w nowym miejscu. + = tekst później."));
 
         Module th = new Module("TargetHUD", () -> c.targetHud, v -> c.targetHud = v);
         th.s.add(new ToggleSet("Track player", () -> c.tgTrack, v -> c.tgTrack = v));
@@ -583,7 +567,7 @@ public class HoloScreen extends Screen {
             java.util.Map.entry("Rozmycie klienta", "Rozmycie gry za menu"),
             java.util.Map.entry("Kosa Nametag", "Neonowe K przy nicku"),
             java.util.Map.entry("Spotify", "Aktualny utwór i sterowanie"),
-            java.util.Map.entry("Cinematic Text", "Tekst piosenki na niebie, litera po literze"),
+            java.util.Map.entry("Cinematic Text", "Tekst piosenki przed tobą, litera po literze"),
             java.util.Map.entry("Keystrokes", "Klawisze WASD, mysz i CPS"),
             java.util.Map.entry("Celownik", "Własny, ostry celownik"),
             java.util.Map.entry("Niskie HP", "Czerwone krawędzie przy małym życiu"),
@@ -616,6 +600,11 @@ public class HoloScreen extends Screen {
     }
 
     private static int mix(int a, int b, float t) { return Gfx.mix(a, b, t); }
+
+    /** Jasność koloru 0..1 (do wyboru czarnej albo białej ikonki na próbce). */
+    private static float luma(int rgb) {
+        return (0.299f * ((rgb >> 16) & 255) + 0.587f * ((rgb >> 8) & 255) + 0.114f * (rgb & 255)) / 255f;
+    }
 
     private void rrect(DrawContext c, float x, float y, float w, float h, float r, int argbCol) {
         Ui.rrect(c, x, y, w, h, r, argbCol);
@@ -1008,6 +997,7 @@ public class HoloScreen extends Screen {
         justClosed = null;
         if (popup != null) {
             if (popup.contains(mx, my)) {
+                popup.hex.focus = false;                 // klik poza polem HEX kończy wpisywanie
                 for (Setting st : popup.items) {
                     if (st.hit(mx, my)) {
                         st.click(mx, my, button);
@@ -1101,6 +1091,7 @@ public class HoloScreen extends Screen {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
+        if (popup != null && popup.hex.type(chr)) return true;
         if (searchFocus && chr >= 32 && filter.length() < 24) {
             filter += chr;
             scroll = scrollTarget = 0f;
@@ -1111,6 +1102,7 @@ public class HoloScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (popup != null && popup.hex.key(key)) return true;
         if (popup != null && key == GLFW.GLFW_KEY_ESCAPE) { popup = null; return true; }
         if (searchFocus) {
             if (key == GLFW.GLFW_KEY_BACKSPACE && !filter.isEmpty()) { filter = filter.substring(0, filter.length() - 1); return true; }
@@ -1152,6 +1144,14 @@ public class HoloScreen extends Screen {
     /** Wybór kategorii z zewnątrz (np. test zrzutów ekranu). */
     public void showCategory(String title) {
         for (int i = 0; i < panels.size(); i++) if (panels.get(i).title.equalsIgnoreCase(title)) { selectCategory(i); return; }
+    }
+
+    /** Otwiera okienko koloru dla wiersza o danej nazwie w rozwiniętym module (np. test zrzutów ekranu). */
+    public void openColor(String label) {
+        for (Panel p : panels) for (Module m : p.mods) {
+            if (!m.open) continue;
+            for (Setting st : m.s) if (st instanceof ColorRow cr && cr.label.equals(label)) { cr.click(cr.x + cr.w - 5, cr.y + 5, 0); return; }
+        }
     }
 
     /** Rozwija moduł o danej nazwie (np. test zrzutów ekranu). */
@@ -1206,11 +1206,19 @@ public class HoloScreen extends Screen {
             float hv = anim(this, hover(mx, my) || active ? 1f : 0f, 14f);
             if (hv > 0.01f) rrect(c, x - 3, y, w + 6, 18, 5, argb(0xFFFFFF, 0.04f * hv));
             txt(c, label, x, y + 5, txtC, 0.9f);
-            int cx = x + w - 9, cy = y + 9;
-            Gfx.circle(c, cx, cy, 6, argb(active ? accent : 0x3A3A4A, 1f));
-            Gfx.circle(c, cx, cy, 5, argb(cs.rgb(), 1f));
-            String hex = String.format("#%06X", cs.rgb() & 0xFFFFFF);
-            txt(c, hex, cx - 10 - Ui.width(hex), y + 5, C_MUTED, 0.9f);
+            // próbka: zaokrąglony prostokąt z obwódką (tęcza = pasek odcieni)
+            int sw = 22, sh = 12, sx = x + w - sw, sy = y + 3;
+            if (cs.rainbow) {
+                float seg = sw / 3f;
+                Ui.rrectH(c, sx, sy, seg + 3, sh, 3, argb(0xFF3B3B, 1f), argb(0xFFE81F, 1f));
+                Ui.rrectH(c, sx + seg - 3, sy, seg + 6, sh, 3, argb(0xFFE81F, 1f), argb(0x3BB4FF, 1f));
+                Ui.rrectH(c, sx + 2 * seg - 3, sy, seg + 3, sh, 3, argb(0x3BB4FF, 1f), argb(0xC84BFF, 1f));
+            } else {
+                Ui.rrect(c, sx, sy, sw, sh, 3, argb(cs.rgb(), 1f));
+            }
+            Ui.outline(c, sx, sy, sw, sh, 3, argb(active ? accent : 0xFFFFFF, active ? 1f : 0.14f + 0.1f * hv));
+            String hex = cs.rainbow ? "Tęcza" : String.format("#%06X", cs.rgb() & 0xFFFFFF);
+            txt(c, hex, sx - 8 - Ui.width(hex), y + 5, mix(C_MUTED, txtC, 0.35f * hv), 0.9f);
         }
         boolean click(double mx, double my, int b) {
             if (justClosed == cs) { justClosed = null; return true; }
@@ -1224,37 +1232,224 @@ public class HoloScreen extends Screen {
         }
     }
 
-    /** Okienko wyboru koloru: kółko (odcień + nasycenie), paleta, suwaki, opcjonalnie tęcza. */
+    /**
+     * Okienko wyboru koloru (jak w programach graficznych): pole nasycenia i jasności, pasek odcienia,
+     * porównanie poprzedniego i nowego koloru (klik w poprzedni = cofnij), pole HEX do wpisania, paleta, tęcza.
+     */
     private class ColorPopup {
-        static final int W = 160;
+        static final int W = 200;
         final String title; final HoloConfig.ColorSetting cs;
         final List<Setting> items = new ArrayList<>();
+        final int oldRgb; final boolean oldRainbow;
+        final HexSet hex;
         int x, y, h = 100;
+        float open;
         ColorPopup(String title, HoloConfig.ColorSetting cs, int[] pal, Runnable ch, boolean rainbow) {
             this.title = title; this.cs = cs;
-            items.add(new WheelSet(cs, ch));
+            oldRgb = cs.rgb() & 0xFFFFFF;
+            oldRainbow = cs.rainbow;
+            items.add(new SvSet(cs, ch));
+            items.add(new HueSet(cs, ch));
+            hex = new HexSet(this, ch);
+            items.add(hex);
             items.add(new SwatchSet(cs, pal, ch));
-            items.add(new SliderSet("Nasycenie", () -> cs.s, v -> { cs.s = v; ch.run(); },
-                    f -> HoloConfig.hsv(cs.h, (float) f, Math.max(cs.b, 0.25f)), v -> (int) (v * 100) + "%"));
-            items.add(new SliderSet("Jasność", () -> cs.b, v -> { cs.b = v; ch.run(); },
-                    f -> HoloConfig.hsv(cs.h, cs.s, (float) f), v -> (int) (v * 100) + "%"));
-            if (rainbow) items.add(new ToggleSet("Tęcza", () -> cs.rainbow, v -> { cs.rainbow = v; ch.run(); }));
+            if (rainbow) items.add(new ToggleSet("Tęcza (zmiana odcieni)", () -> cs.rainbow, v -> { cs.rainbow = v; ch.run(); }));
         }
         boolean contains(double mx, double my) { return mx >= x && mx < x + W && my >= y && my < y + h; }
         void draw(DrawContext c, int mx, int my) {
-            int sy = 26;
-            for (Setting st : items) sy += st.h() + 4;
+            open += (1f - open) * Math.min(1f, frameDt * 18f);
+            int sy = 30;
+            for (Setting st : items) sy += st.h() + 6;
             h = sy + 6;
             y = Math.max(6, Math.min(y, height - 6 - h));
-            Gfx.rrect(c, x - 2, y - 2, W + 4, h + 4, 11, argb(0x000000, 0.35f));
-            panel(c, x, y, W, h, 9, argb(mix(C_CARD, bgc, 0.15f), 0.99f), argb(mix(C_LINE, accent, 0.5f), 1f));
-            txt(c, title, x + 10, y + 9, txtC, 1f);
-            sy = y + 26;
+            float a = open;
+            Ui.shadow(c, x, y, W, h, 12, 0.9f * a);
+            Ui.rrect(c, x, y, W, h, 12, argb(mix(C_CARD, bgc, 0.25f), 0.99f * a));
+            Ui.rrectV(c, x, y, W, 40, 12, argb(accent, 0.10f * a), argb(accent, 0f));
+            Ui.outline(c, x, y, W, h, 12, argb(0xFFFFFF, 0.08f * a));
+            Ui.bold(c, Ui.trim(title, W - 60, true), x + 12, y + 11, argb(txtC, a));
+            String esc = "Esc";
+            Ui.small(c, esc, x + W - 12 - Ui.widthF(esc, false, 7f), y + 12, argb(C_MUTED, 0.8f * a));
+            sy = y + 30;
             for (Setting st : items) {
-                st.x = x + 10; st.y = sy; st.w = W - 20; st.visible = true;
+                st.x = x + 12; st.y = sy; st.w = W - 24; st.visible = true;
                 st.draw(c, mx, my);
-                sy += st.h() + 4;
+                sy += st.h() + 6;
             }
+        }
+    }
+
+    /** Pole nasycenia (poziomo) i jasności (pionowo) dla bieżącego odcienia - płynne przejścia, bez pikseli. */
+    private class SvSet extends Setting {
+        final HoloConfig.ColorSetting cs; final Runnable ch;
+        SvSet(HoloConfig.ColorSetting cs, Runnable ch) { this.cs = cs; this.ch = ch; }
+        int h() { return 112; }
+        boolean draggable() { return true; }
+        void draw(DrawContext c, int mx, int my) {
+            int hue = HoloConfig.hsv(cs.h, 1f, 1f);
+            Ui.rrectH(c, x, y, w, h(), 7, argb(0xFFFFFF, 1f), argb(hue, 1f));
+            Ui.rrectV(c, x, y, w, h(), 7, 0x00000000, argb(0x000000, 1f));
+            Ui.outline(c, x, y, w, h(), 7, argb(0xFFFFFF, 0.08f));
+            float kx = x + cs.s * w, ky = y + (1f - cs.b) * h();
+            kx = MathHelper.clamp(kx, x + 3, x + w - 3);
+            ky = MathHelper.clamp(ky, y + 3, y + h() - 3);
+            boolean act = dragging == this;
+            float r = act ? 7f : 6f;
+            Ui.circle(c, kx, ky, r + 1.5f, argb(0x000000, 0.35f));
+            Ui.circle(c, kx, ky, r, argb(0xFFFFFF, 1f));
+            Ui.circle(c, kx, ky, r - 2f, argb(HoloConfig.hsv(cs.h, cs.s, cs.b), 1f));
+        }
+        void pick(double mx, double my) {
+            cs.s = MathHelper.clamp((float) ((mx - x) / Math.max(1, w)), 0f, 1f);
+            cs.b = 1f - MathHelper.clamp((float) ((my - y) / (double) h()), 0f, 1f);
+            cs.rainbow = false;
+            ch.run();
+        }
+        boolean click(double mx, double my, int b) { pick(mx, my); return true; }
+        void drag(double mx, double my) { pick(mx, my); }
+    }
+
+    /** Pasek odcienia (tęcza) z zaokrąglonymi końcami. */
+    private class HueSet extends Setting {
+        final HoloConfig.ColorSetting cs; final Runnable ch;
+        HueSet(HoloConfig.ColorSetting cs, Runnable ch) { this.cs = cs; this.ch = ch; }
+        int h() { return 14; }
+        boolean draggable() { return true; }
+        void draw(DrawContext c, int mx, int my) {
+            int bh = 10, by = y + 2;
+            float r = bh / 2f;
+            float seg = w / 6f;
+            for (int i = 0; i < 6; i++) {
+                // każdy odcinek zachodzi w lewo o promień zaokrąglenia: łączenia są gładkie, końce okrągłe
+                float xa = x + i * seg - (i > 0 ? r : 0f), xb = x + (i + 1) * seg;
+                int ca = HoloConfig.hsv((xa - x) / w, 1f, 1f), cb = HoloConfig.hsv(i == 5 ? 0.9999f : (xb - x) / w, 1f, 1f);
+                Ui.rrectH(c, xa, by, xb - xa, bh, r, argb(ca, 1f), argb(cb, 1f));
+            }
+            float kx = MathHelper.clamp(x + cs.h * w, x + 4, x + w - 4);
+            boolean act = dragging == this;
+            float kw = act ? 9f : 8f, kh = bh + 6f;
+            Ui.rrect(c, kx - kw / 2f - 1f, by - 4f, kw + 2f, kh + 2f, (kw + 2f) / 2f, argb(0x000000, 0.35f));
+            Ui.rrect(c, kx - kw / 2f, by - 3f, kw, kh, kw / 2f, argb(0xFFFFFF, 1f));
+            Ui.rrect(c, kx - kw / 2f + 2f, by - 1f, kw - 4f, kh - 4f, (kw - 4f) / 2f, argb(HoloConfig.hsv(cs.h, 1f, 1f), 1f));
+        }
+        void pick(double mx) {
+            cs.h = MathHelper.clamp((float) ((mx - x) / Math.max(1, w)), 0f, 0.9999f);
+            cs.rainbow = false;
+            ch.run();
+        }
+        boolean click(double mx, double my, int b) { pick(mx); return true; }
+        void drag(double mx, double my) { pick(mx); }
+    }
+
+    /** Poprzedni | nowy kolor (klik w poprzedni = cofnij) oraz pole HEX (klik, wpisz 6 znaków, Enter). */
+    private class HexSet extends Setting {
+        final ColorPopup p; final Runnable ch;
+        boolean focus;
+        String buf = "";
+        HexSet(ColorPopup p, Runnable ch) { this.p = p; this.ch = ch; }
+        int h() { return 22; }
+        int cmpW() { return 56; }
+        void draw(DrawContext c, int mx, int my) {
+            HoloConfig.ColorSetting cs = p.cs;
+            int cw = cmpW(), half = cw / 2;
+            boolean hovOld = mx >= x && mx < x + half && my >= y && my < y + h();
+            // porównanie: lewa połowa = poprzedni kolor, prawa = nowy
+            Ui.rrect(c, x, y, half + 4, h(), 6, argb(p.oldRgb, 1f));
+            Ui.rrect(c, x + half, y, cw - half, h(), 6, argb(cs.rgb(), 1f));
+            Ui.rrect(c, x + half - 2, y, 4, h(), 0, argb(cs.rgb(), 1f));
+            Ui.outline(c, x, y, cw, h(), 6, argb(0xFFFFFF, 0.12f));
+            if (hovOld) Ui.icon(c, Ui.icon("undo"), x + half / 2f - 5, y + 6, 10,
+                    argb(luma(p.oldRgb) > 0.6f ? 0x000000 : 0xFFFFFF, 0.85f));
+            // pole HEX
+            int fx = x + cw + 8, fw = w - cw - 8;
+            float f = anim(this, focus ? 1f : (hover(mx, my) && mx >= fx ? 0.5f : 0f), 14f);
+            Ui.rrect(c, fx, y, fw, h(), 6, argb(C_FIELD, 1f));
+            Ui.outline(c, fx, y, fw, h(), 6, argb(mix(C_LINE, accent, f), 1f));
+            Ui.text(c, "#", fx + 9, y + 7, argb(C_MUTED, 1f));
+            String shown = focus ? buf : String.format("%06X", cs.rgb() & 0xFFFFFF);
+            Ui.text(c, shown, fx + 19, y + 7, argb(focus ? txtC : mix(C_MUTED, txtC, 0.7f), 1f));
+            if (focus && (Util.getMeasuringTimeMs() / 500) % 2 == 0) {
+                float cx = fx + 19 + Ui.widthF(shown, false, Ui.SIZE) + 1;
+                Ui.rrect(c, cx, y + 6, 1, 10, 0, argb(accent, 1f));
+            }
+            if (!focus) {
+                String t = "HEX";
+                Ui.small(c, t, fx + fw - 9 - Ui.widthF(t, false, 7f), y + 8, argb(C_MUTED, 0.7f));
+            }
+        }
+        boolean click(double mx, double my, int b) {
+            int cw = cmpW();
+            if (mx < x + cw / 2) {                       // cofnij do poprzedniego koloru
+                p.cs.set(p.oldRgb);
+                p.cs.rainbow = p.oldRainbow;
+                focus = false;
+                ch.run();
+                HoloConfig.save();
+                return true;
+            }
+            if (mx >= x + cw + 8) { focus = true; buf = ""; }
+            return true;
+        }
+        boolean type(char chr) {
+            if (!focus) return false;
+            char u = Character.toUpperCase(chr);
+            if ("0123456789ABCDEF".indexOf(u) >= 0 && buf.length() < 6) {
+                buf += u;
+                if (buf.length() == 6) apply();
+            }
+            return true;
+        }
+        boolean key(int key) {
+            if (!focus) return false;
+            if (key == GLFW.GLFW_KEY_BACKSPACE && !buf.isEmpty()) buf = buf.substring(0, buf.length() - 1);
+            else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) { apply(); focus = false; }
+            else if (key == GLFW.GLFW_KEY_ESCAPE) focus = false;
+            return true;
+        }
+        void apply() {
+            if (buf.length() == 3) buf = "" + buf.charAt(0) + buf.charAt(0) + buf.charAt(1) + buf.charAt(1) + buf.charAt(2) + buf.charAt(2);
+            if (buf.length() != 6) return;
+            try {
+                p.cs.set(Integer.parseInt(buf, 16));
+                p.cs.rainbow = false;
+                ch.run();
+                HoloConfig.save();
+            } catch (NumberFormatException ignored) { }
+        }
+    }
+
+    /** Paleta szybkich kolorów: zaokrąglone kwadraty, wybrany z obwódką akcentu. */
+    private class SwatchSet extends Setting {
+        final HoloConfig.ColorSetting cs; final int[] pal; final Runnable ch;
+        SwatchSet(HoloConfig.ColorSetting cs, int[] pal, Runnable ch) { this.cs = cs; this.pal = pal; this.ch = ch; }
+        int h() { return 16; }
+        float step() { return (w + 4f) / Math.max(1, pal.length); }
+        void draw(DrawContext c, int mx, int my) {
+            float st = step(), sz = Math.min(16f, st - 4f);
+            for (int i = 0; i < pal.length; i++) {
+                float sx = x + i * st, sy = y + (h() - sz) / 2f;
+                boolean hov = mx >= sx && mx < sx + sz && my >= y && my < y + h();
+                boolean sel = !cs.rainbow && (cs.rgb() & 0xFFFFFF) == (pal[i] & 0xFFFFFF);
+                float g = hov ? 1.5f : 0f;
+                Ui.rrect(c, sx - g / 2f, sy - g / 2f, sz + g, sz + g, 4, argb(pal[i], 1f));
+                if (sel) {
+                    Ui.outline(c, sx - 2, sy - 2, sz + 4, sz + 4, 5, argb(accentLight(), 1f));
+                    Ui.circle(c, sx + sz / 2f, sy + sz / 2f, 2f, argb(luma(pal[i]) > 0.6f ? 0x000000 : 0xFFFFFF, 0.9f));
+                } else {
+                    Ui.outline(c, sx, sy, sz, sz, 4, argb(0xFFFFFF, hov ? 0.4f : 0.1f));
+                }
+            }
+        }
+        boolean click(double mx, double my, int b) {
+            float st = step();
+            int i = (int) Math.floor((mx - x) / st);
+            if (i >= 0 && i < pal.length) {
+                cs.set(pal[i]);
+                cs.rainbow = false;
+                ch.run();
+                HoloConfig.save();
+            }
+            return true;
         }
     }
 
@@ -1306,87 +1501,6 @@ public class HoloScreen extends Screen {
         }
         boolean click(double mx, double my, int b) { drag(mx, my); return true; }
         void drag(double mx, double my) { set.accept(MathHelper.clamp((float) ((mx - x) / Math.max(1, w)), 0f, 1f)); }
-    }
-
-    /** Kółko kolorów: kąt = odcień, odległość od środka = nasycenie. */
-    private class WheelSet extends Setting {
-        final HoloConfig.ColorSetting cs; final Runnable ch;
-        WheelSet(HoloConfig.ColorSetting cs, Runnable ch) { this.cs = cs; this.ch = ch; }
-        int h() { return WN * CELL + 6; }
-        boolean draggable() { return true; }
-        int cx() { return x + w / 2; }
-        int cy() { return y + 3 + WN * CELL / 2; }
-        boolean hit(double mx, double my) {
-            double dx = mx - cx(), dy = my - cy(), r = WN * CELL / 2.0 + 4;
-            return dx * dx + dy * dy <= r * r;
-        }
-        void draw(DrawContext c, int mx, int my) {
-            int R = WN * CELL / 2;
-            Gfx.circle(c, cx(), cy(), R + 2, argb(0x000000, 0.5f));
-            int wx0 = cx() - R, wy0 = cy() - R;
-            float dimK = 0.3f + 0.7f * cs.b;
-            for (int j = 0; j < WN; j++) {
-                for (int i = 0; i < WN; i++) {
-                    int rgb = WHEEL[j * WN + i];
-                    if (rgb < 0) continue;
-                    int x0 = wx0 + i * CELL, y0 = wy0 + j * CELL;
-                    c.fill(x0, y0, x0 + CELL, y0 + CELL, argb(mix(0x000000, rgb, dimK), 1f));
-                }
-            }
-            double ang = cs.h * 2 * Math.PI;
-            double rad = cs.s * (R - 2);
-            int mkx = cx() + (int) Math.round(Math.cos(ang) * rad), mky = cy() + (int) Math.round(Math.sin(ang) * rad);
-            Gfx.circle(c, mkx, mky, 6, argb(0x000000, 0.55f));
-            Gfx.circle(c, mkx, mky, 5, argb(0xFFFFFF, 1f));
-            Gfx.circle(c, mkx, mky, 3, argb(HoloConfig.hsv(cs.h, cs.s, cs.b), 1f));
-            Gfx.circle(c, x + 9, y + 10, 8, argb(0x3A3A4A, 1f));
-            Gfx.circle(c, x + 9, y + 10, 7, argb(cs.rgb(), 1f));
-        }
-        void pick(double mx, double my) {
-            double dx = mx - cx(), dy = my - cy();
-            double R = WN * CELL / 2.0 - 2;
-            double d = Math.sqrt(dx * dx + dy * dy);
-            double a = Math.atan2(dy, dx) / (2 * Math.PI);
-            if (a < 0) a += 1;
-            cs.h = (float) a;
-            cs.s = (float) Math.min(1.0, d / R);
-            cs.rainbow = false;
-            ch.run();
-        }
-        boolean click(double mx, double my, int b) { pick(mx, my); return true; }
-        void drag(double mx, double my) { pick(mx, my); }
-    }
-
-    private class SwatchSet extends Setting {
-        final HoloConfig.ColorSetting cs; final int[] pal; final Runnable ch;
-        SwatchSet(HoloConfig.ColorSetting cs, int[] pal, Runnable ch) { this.cs = cs; this.pal = pal; this.ch = ch; }
-        int h() { return 16; }
-        int step() { return Math.max(12, (w - 6) / Math.max(1, pal.length)); }
-        void draw(DrawContext c, int mx, int my) {
-            int st = step();
-            for (int i = 0; i < pal.length; i++) {
-                int cx = x + 7 + i * st, cy = y + 8;
-                boolean hov = (mx - cx) * (mx - cx) + (my - cy) * (my - cy) <= 36;
-                boolean sel = (cs.rgb() & 0xFFFFFF) == (pal[i] & 0xFFFFFF);
-                if (hov || sel) Gfx.circle(c, cx, cy, 7, argb(sel ? accent : 0xFFFFFF, sel ? 1f : 0.8f));
-                Gfx.circle(c, cx, cy, 6, argb(0x000000, 0.5f));
-                Gfx.circle(c, cx, cy, 5, argb(pal[i], 1f));
-            }
-        }
-        boolean click(double mx, double my, int b) {
-            int st = step();
-            int i = (int) Math.round((mx - (x + 7)) / (double) st);
-            if (i >= 0 && i < pal.length) {
-                double cx = x + 7 + i * st, cy = y + 8;
-                if ((mx - cx) * (mx - cx) + (my - cy) * (my - cy) <= 49) {
-                    cs.set(pal[i]);
-                    cs.rainbow = false;
-                    ch.run();
-                    HoloConfig.save();
-                }
-            }
-            return true;
-        }
     }
 
     private class ButtonRow extends Setting {
