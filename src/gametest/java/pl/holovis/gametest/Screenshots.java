@@ -200,6 +200,34 @@ public class Screenshots implements FabricClientGameTest {
             scene(ctx, srv, "30_wschod", "23400", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~40 ~ -90 6");
             scene(ctx, srv, "40_noc_lawa", "18000", "execute positioned 0 0 4 positioned over motion_blocking_no_leaves run tp @a ~ ~10 ~ 0 32");
 
+            // ---- PVP: Hit Marker, Combo Counter, Hit Particles ----
+            menu(ctx, "PVP", "Hit Marker", "50_menu_pvp");
+            ctx.setScreen(() -> null);
+            srv.runCommand("time set 6000");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -90 10");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run summon husk ~2.6 ~ ~ {NoAI:1b,Silent:1b,Tags:[\"kosacel\"]}");
+            ctx.runOnClient(mc -> {
+                HoloConfig c = HoloConfig.get();
+                c.hitMarker = true; c.combo = true; c.hitParticles = true; c.hpType = 2; c.hpAmount = 0.7f;
+            });
+            ctx.waitTicks(30);
+            ctx.runOnClient(mc -> {
+                net.minecraft.entity.LivingEntity t = null;
+                for (net.minecraft.entity.Entity e : mc.world.getEntities())
+                    if (e instanceof net.minecraft.entity.mob.ZombieEntity z) { t = z; break; }
+                if (t != null) pl.holovis.PvpHits.demoHit(t, 7, false);
+            });
+            ctx.waitTicks(2);
+            ctx.takeScreenshot("51_pvp_trafienie_combo");
+            ctx.runOnClient(mc -> {
+                for (net.minecraft.entity.Entity e : mc.world.getEntities())
+                    if (e instanceof net.minecraft.entity.mob.ZombieEntity z) { pl.holovis.PvpHits.demoHit(z, 8, true); break; }
+            });
+            ctx.waitTicks(2);
+            ctx.takeScreenshot("52_pvp_zabojstwo");
+            srv.runCommand("kill @e[type=husk]");
+            ctx.runOnClient(mc -> { HoloConfig c = HoloConfig.get(); c.hitMarker = false; c.combo = false; c.hitParticles = false; });
+
             // ---- pomiary wydajności (wyniki w logu: [kosaperf]) ----
             perfSuite(ctx, srv);
         }

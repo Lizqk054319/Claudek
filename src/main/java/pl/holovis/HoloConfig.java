@@ -122,6 +122,17 @@ public class HoloConfig {
     public int espStyle = 2;   // 0 pierścień, 1 okrąg pod nogami, 2 duszki, 3 aura
     public ColorSetting espColor = new ColorSetting(0xB04CFF);
     public float espTrail = 1f;   // grubość smug duszków
+    // PVP: Hit Marker, Combo Counter, Hit Particles (wyłącznie wizualne)
+    public boolean hitMarker = false, hmKill = true;
+    public float hmSize = 0.5f, hmTime = 0.45f;
+    public ColorSetting hmColor = new ColorSetting(0xFFFFFF), hmKillColor = new ColorSetting(0xFF3B4D);
+    public boolean combo = false;
+    public ColorSetting comboColor = new ColorSetting(0xA78BFA);
+    public float cbX = 0.44f, cbY = 0.62f, cbScale = 1f;
+    public boolean hitParticles = false;
+    public int hpType = 0;                   // 0 krytyczne, 1 magiczne, 2 oba
+    public float hpAmount = 0.35f;
+
     // Cinematic Text: tekst piosenki ze Spotify na niebie
     public boolean cinematic = false;
     public boolean cinDemo = false;          // podgląd bez Spotify (własny tekst demo)

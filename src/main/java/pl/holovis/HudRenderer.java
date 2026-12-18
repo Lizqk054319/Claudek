@@ -21,7 +21,7 @@ public final class HudRenderer {
     private HudRenderer() {}
 
     public enum Element {
-        WATERMARK("Watermark"), COORDS("Koordynaty"), SPOTIFY("Spotify"), TARGET("TargetHUD"), COOLDOWNS("Cooldowns"), POTIONS("Potions"), ARMOR("Armor Status"), KEYS("Keystrokes");
+        WATERMARK("Watermark"), COORDS("Koordynaty"), SPOTIFY("Spotify"), TARGET("TargetHUD"), COOLDOWNS("Cooldowns"), POTIONS("Potions"), ARMOR("Armor Status"), KEYS("Keystrokes"), COMBO("Combo Counter");
         public final String label;
         Element(String l) { label = l; }
     }
@@ -37,6 +37,7 @@ public final class HudRenderer {
             case POTIONS -> c.potions;
             case ARMOR -> c.armorStatus;
             case KEYS -> c.keystrokes;
+            case COMBO -> c.combo;
         };
     }
 
@@ -51,6 +52,7 @@ public final class HudRenderer {
             case POTIONS -> new float[]{c.poX, c.poY};
             case ARMOR -> new float[]{c.arX, c.arY};
             case KEYS -> new float[]{c.ksX, c.ksY};
+            case COMBO -> new float[]{c.cbX, c.cbY};
         };
     }
 
@@ -65,6 +67,7 @@ public final class HudRenderer {
             case POTIONS -> { c.poX = x; c.poY = y; }
             case ARMOR -> { c.arX = x; c.arY = y; }
             case KEYS -> { c.ksX = x; c.ksY = y; }
+            case COMBO -> { c.cbX = x; c.cbY = y; }
         }
     }
 
@@ -79,6 +82,7 @@ public final class HudRenderer {
         c.arX = 0.80f; c.arY = 0.88f;
         c.ksX = 0.01f; c.ksY = 0.62f;
         c.ksScale = 1f;
+        c.cbX = 0.44f; c.cbY = 0.62f; c.cbScale = 1f;
         c.wmScale = c.coScale = c.spScale = c.spCardScale = c.tgScale = c.cdScale = c.poScale = c.arScale = 1f;
     }
 
@@ -95,6 +99,7 @@ public final class HudRenderer {
             case POTIONS -> c.poScale;
             case ARMOR -> c.arScale;
             case KEYS -> c.ksScale;
+            case COMBO -> c.cbScale;
         };
         return MathHelper.clamp(s, MIN_SCALE, MAX_SCALE);
     }
@@ -111,6 +116,7 @@ public final class HudRenderer {
             case POTIONS -> c.poScale = s;
             case ARMOR -> c.arScale = s;
             case KEYS -> c.ksScale = s;
+            case COMBO -> c.cbScale = s;
         }
     }
 
@@ -216,6 +222,7 @@ public final class HudRenderer {
         if (e == Element.POTIONS) return PotionsHud.size();
         if (e == Element.ARMOR) return ArmorHud.size();
         if (e == Element.KEYS) return Keystrokes.size();
+        if (e == Element.COMBO) return PvpHits.size();
         TextRenderer tr = MinecraftClient.getInstance().textRenderer;
         if (e == Element.SPOTIFY) return new int[]{spotifyWidth(tr), SP_H};
         return new int[]{totalWidth(tr, parts(e)), 12};
@@ -253,6 +260,7 @@ public final class HudRenderer {
         if (e == Element.POTIONS) { PotionsHud.draw(ctx, x, y, preview); return; }
         if (e == Element.ARMOR) { ArmorHud.draw(ctx, x, y, preview); return; }
         if (e == Element.KEYS) { Keystrokes.draw(ctx, x, y, preview); return; }
+        if (e == Element.COMBO) { PvpHits.drawCombo(ctx, x, y, preview); return; }
         if (e == Element.SPOTIFY) { drawSpotify(ctx, x, y); return; }
         MinecraftClient mc = MinecraftClient.getInstance();
         HoloConfig cfg = HoloConfig.get();
@@ -293,6 +301,7 @@ public final class HudRenderer {
             if (e == Element.COOLDOWNS && !Cooldowns.visible()) continue;
             if (e == Element.POTIONS && !PotionsHud.visible()) continue;
             if (e == Element.ARMOR && !ArmorHud.visible()) continue;
+            if (e == Element.COMBO && !PvpHits.visible()) continue;
             int[] p = pixelPos(e, sw, sh);
             if (e == Element.TARGET) {
                 int[] s = size(e);

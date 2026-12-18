@@ -153,6 +153,43 @@ public final class Ui {
         q(v, m, x, y, x + R, y + R, u0, v0, u1, v1, tl, tr, br, bl);
     }
 
+    /** Czworokąt o dowolnych rogach (białe pole atlasu); kolejność wierzchołków dopasowana do odrzucania tylnych ścian. */
+    private static void quad4(net.minecraft.client.render.VertexConsumer v, org.joml.Matrix4f m,
+                              float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy,
+                              int ca, int cb, int cc, int cd) {
+        float area = (ax * by - bx * ay) + (bx * cy - cx * by) + (cx * dy - dx * cy) + (dx * ay - ax * dy);
+        if (area > 0) {   // odwrotna kolejność: zamieniamy, żeby czworokąt nie został odrzucony
+            float tx = bx, ty = by; bx = dx; by = dy; dx = tx; dy = ty;
+            int t = cb; cb = cd; cd = t;
+        }
+        v.vertex(m, ax, ay, 0f).texture(WU, WV).color(ca);
+        v.vertex(m, bx, by, 0f).texture(WU, WV).color(cb);
+        v.vertex(m, cx, cy, 0f).texture(WU, WV).color(cc);
+        v.vertex(m, dx, dy, 0f).texture(WU, WV).color(cd);
+    }
+
+    /**
+     * Wygładzona linia pod dowolnym kątem (współrzędne GUI): pełny rdzeń + krawędzie zanikające na szerokości
+     * jednego fizycznego piksela, więc ukośne linie nie mają schodków.
+     */
+    public static void line(DrawContext c, float x0, float y0, float x1, float y1, float width, int argb) {
+        float dx = x1 - x0, dy = y1 - y0, len = (float) Math.sqrt(dx * dx + dy * dy);
+        if (len < 1e-4f || (argb >>> 24) == 0) return;
+        var v = vc(c);
+        org.joml.Matrix4f m = c.getMatrices().peek().getPositionMatrix();
+        float gs = (float) MinecraftClient.getInstance().getWindow().getScaleFactor();
+        float f = 1f / Math.max(1f, gs);                    // 1 fizyczny piksel w jednostkach GUI
+        float nx = -dy / len, ny = dx / len;
+        float hw = Math.max(0f, width / 2f - f / 2f), ho = hw + f;
+        int clear = argb & 0x00FFFFFF;
+        quad4(v, m, x0 + nx * hw, y0 + ny * hw, x1 + nx * hw, y1 + ny * hw, x1 - nx * hw, y1 - ny * hw, x0 - nx * hw, y0 - ny * hw,
+                argb, argb, argb, argb);
+        quad4(v, m, x0 + nx * ho, y0 + ny * ho, x1 + nx * ho, y1 + ny * ho, x1 + nx * hw, y1 + ny * hw, x0 + nx * hw, y0 + ny * hw,
+                clear, clear, argb, argb);
+        quad4(v, m, x0 - nx * hw, y0 - ny * hw, x1 - nx * hw, y1 - ny * hw, x1 - nx * ho, y1 - ny * ho, x0 - nx * ho, y0 - ny * ho,
+                argb, argb, clear, clear);
+    }
+
     /** Zaokrąglony prostokąt w jednolitym kolorze (ARGB). */
     public static void rrect(DrawContext c, float x, float y, float w, float h, float r, int argb) {
         shape(c, x, y, w, h, r, argb, argb, 0);

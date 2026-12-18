@@ -133,6 +133,27 @@ public class HoloScreen extends Screen {
         vis.mods.add(hc);
         vis.mods.add(ke);
         vis.mods.add(dn);
+
+        Module hm = new Module("Hit Marker", () -> c.hitMarker, v -> c.hitMarker = v);
+        hm.s.add(new SliderSet("Rozmiar", () -> c.hmSize, v -> c.hmSize = v, null, v -> Math.round(60 + v * 120) + "%"));
+        hm.s.add(new SliderSet("Czas", () -> c.hmTime, v -> c.hmTime = v, null, v -> Math.round(150 + 450 * v) + " ms"));
+        colorRow(hm, "Kolor", c.hmColor, PRESETS, null, true);
+        hm.s.add(new ToggleSet("Znacznik zabójstwa", () -> c.hmKill, v -> c.hmKill = v));
+        colorRow(hm, "Kolor zabójstwa", c.hmKillColor, PRESETS, null, false);
+        hm.s.add(new InfoSet("Znacznik przy celowniku tylko", "przy trafieniu, które zadało", "obrażenia (nie przy klikaniu)."));
+        vis.mods.add(hm);
+
+        Module cb = new Module("Combo Counter", () -> c.combo, v -> c.combo = v);
+        colorRow(cb, "Kolor", c.comboColor, PRESETS, null, true);
+        cb.s.add(new InfoSet("Trafienia z rzędu, zanim sam", "oberwiesz; zeruje się po 3 s bez", "trafienia. Przesuń: edytor HUD (L)."));
+        vis.mods.add(cb);
+
+        List<String> hpTypes = List.of("Krytyczne", "Magiczne", "Oba");
+        Module hp = new Module("Hit Particles", () -> c.hitParticles, v -> c.hitParticles = v);
+        hp.s.add(new DropdownSet("Rodzaj", () -> hpTypes, () -> c.hpType, i -> c.hpType = i));
+        hp.s.add(new SliderSet("Ilość", () -> c.hpAmount, v -> c.hpAmount = v, null, v -> (1 + Math.round(v * 3f)) + "x"));
+        hp.s.add(new InfoSet("Dodatkowe cząsteczki przy", "trafieniu - widoczne tylko u ciebie.", ""));
+        vis.mods.add(hp);
         panels.add(vis);
 
         // ---------------- Animations ----------------
@@ -534,6 +555,9 @@ public class HoloScreen extends Screen {
             java.util.Map.entry("Hitbox Customizer", "Styl i kolor hitboxów (F3+B)"),
             java.util.Map.entry("Target Effect", "Efekt wokół gracza, którego bijesz"),
             java.util.Map.entry("Hit Color", "Kolor mignięcia trafionego celu"),
+            java.util.Map.entry("Hit Marker", "Znacznik X przy celowniku po trafieniu"),
+            java.util.Map.entry("Combo Counter", "Licznik trafień z rzędu"),
+            java.util.Map.entry("Hit Particles", "Więcej cząsteczek przy trafieniu"),
             java.util.Map.entry("Kill Effect", "Duch, piorun albo Kosiarz po zabójstwie"),
             java.util.Map.entry("Damage Numbers", "Liczby obrażeń nad trafionym"),
             java.util.Map.entry("Totem POP", "Własny dźwięk zbicia totemu"),

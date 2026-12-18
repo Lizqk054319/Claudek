@@ -237,7 +237,7 @@ public final class TargetHud {
             Ui.small(ctx, ab, abx, yy + 24, Gfx.argb(0xFFC83D, a));
         }
 
-        // pasek życia: tor, ślad ostatnich obrażeń, wypełnienie, pochłanianie (złote), podział co serce
+        // pasek życia: tor, ślad ostatnich obrażeń, wypełnienie, pochłanianie (złote)
         float bx = rx, by = yy + 37, bw = rr - rx, bh = 6f;
         Ui.rrect(ctx, bx, by, bw, bh, bh / 2, Gfx.argb(0xFFFFFF, 0.08f * a));
         float trr = MathHelper.clamp(trail / max, 0f, 1f);
@@ -250,11 +250,6 @@ public final class TargetHud {
         if (abs > 0.05f) {
             float aw = Math.min(bw - Math.min(fw, bw), bw * abs / max);
             if (aw > 1f) Ui.rrect(ctx, bx + fw - bh / 2, by, aw + bh / 2, bh, bh / 2, Gfx.argb(0xFFC83D, 0.9f * a));
-        }
-        int segs = Math.round(max / 2f);
-        if (segs > 1 && segs <= 20) {
-            float sw = bw / segs;
-            for (int i = 1; i < segs; i++) Ui.rrect(ctx, bx + i * sw - 0.5f, by, 1f, bh, 0, Gfx.argb(0x0B0B11, 0.55f * a));
         }
 
         // broń i zbroja z paskiem wytrzymałości

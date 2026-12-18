@@ -65,6 +65,7 @@ public class HoloVisClient implements ClientModInitializer {
 
     private static void onKill(LivingEntity e) {
         HoloConfig cfg = HoloConfig.get();
+        PvpHits.onKill();
         if (cfg.killSound.enabled && (e instanceof PlayerEntity || cfg.killSoundMobs)) HoloSounds.play(cfg.killSound);
         if (e instanceof PlayerEntity) {
             Identifier skin = e instanceof AbstractClientPlayerEntity pl ? pl.getSkinTextures().texture() : null;
@@ -234,6 +235,7 @@ public class HoloVisClient implements ClientModInitializer {
             while (SP_TOGGLE.wasPressed()) Spotify.toggle();
 
             TargetHud.tick(mc);
+            PvpHits.tick(mc);
             GhostBot.tick(mc);
             HurtCamTest.tick(mc);
             Accounts.tick(mc);
@@ -265,6 +267,7 @@ public class HoloVisClient implements ClientModInitializer {
                 TargetHud.notifyAttack(living);
                 DamageNumbers.onAttack(living);
                 HitColor.onAttack(living);
+                PvpHits.onAttack(living);
                 lastTarget = living;
                 lastTargetTicks = 0;
                 lastPos = living.getPos();
@@ -313,6 +316,7 @@ public class HoloVisClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register((d, t) -> Perf.run(Perf.HUD, () -> {
             HudRenderer.render(d, t);
             LowHp.render(d);
+            PvpHits.drawMarker(d);
         }));
         HudRenderCallback.EVENT.register((d, t) -> {
             Perf.run(Perf.TOASTS, () -> pl.holovis.net.MessageToasts.renderHud(d, t));
