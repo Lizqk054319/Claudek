@@ -283,9 +283,16 @@ public final class CinematicText {
 
     /** Czy dwie frazy byłyby na ekranie w tym samym czasie. */
     private static boolean overlapsInTime(Chunk a, Chunk b) {
-        long aEnd = Math.min(a.gone + FADE_OUT, a.killAt + KILL_FADE), bEnd = Math.min(b.gone + FADE_OUT, b.killAt + KILL_FADE);
         if (a.intro || b.intro) return introVis > 0.05f;
+        long aEnd = end(a), bEnd = end(b);
         return a.appear < bEnd && b.appear < aEnd;
+    }
+
+    /** Koniec widoczności frazy (bez przepełnienia, gdy fraza nie ma wymuszonego zniknięcia). */
+    private static long end(Chunk c) {
+        long e = c.gone == Long.MAX_VALUE ? Long.MAX_VALUE : c.gone + FADE_OUT;
+        if (c.killAt != Long.MAX_VALUE) e = Math.min(e, c.killAt + KILL_FADE);
+        return e;
     }
 
     /** Odstęp między prostokątami fraz (ujemny = nachodzą), z marginesem, żeby słowa się nie zlewały. */
@@ -317,7 +324,7 @@ public final class CinematicText {
             c.appear = ct[Math.min(len, c.start)] - APPEAR_LEAD;
             long tE = ct[Math.min(len, c.start + c.text.length())];
             c.gone = Math.max(lineEnd, tE) + linger;
-            c.z = (r.nextFloat() - 0.5f) * 1.2f;
+            c.z = (r.nextFloat() - 0.5f) * 0.6f;
             float slot = -regionW / 2f + regionW * (j + 0.5f) / n;
             float bestFree = 1e9f, bfx = slot, bfy = yBase + 0.6f;      // najlepsze wolne miejsce (najbliżej slotu)
             float bestSep = -1e9f, bsx = slot, bsy = yBase + 0.6f;      // najmniej kolidujące, gdy wolnego brak
