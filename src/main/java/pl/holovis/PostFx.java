@@ -602,7 +602,7 @@ public final class PostFx {
         if (mc.player.hasStatusEffect(StatusEffects.BLINDNESS) || mc.player.hasStatusEffect(StatusEffects.DARKNESS)) return e;
 
         float td = ctx.tickCounter().getTickDelta(false);
-        boolean overworld = w.getRegistryKey() == World.OVERWORLD;
+        boolean overworld = SkyHelper.normalSky(w);   // także światy serwerów o własnych nazwach (lobby itp.)
         float rain = w.getRainGradient(td);
         float ang = w.getSkyAngle(td) * (float) Math.PI * 2f;
         float sunH = MathHelper.cos(ang);           // 1 południe, 0 wschód/zachód, -1 północ

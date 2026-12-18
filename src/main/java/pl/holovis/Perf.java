@@ -21,6 +21,7 @@ public final class Perf {
     private static final long[] acc = new long[NAMES.length];
     private static final float[] avg = new float[NAMES.length];
     private static int frames;
+    private static float frameMs;
     private static long windowStart = System.nanoTime();
 
     public static void run(int id, Runnable r) {
@@ -37,6 +38,7 @@ public final class Perf {
         frames++;
         long now = System.nanoTime();
         if (now - windowStart < 500_000_000L) return;
+        frameMs = frames == 0 ? 0f : (now - windowStart) / 1_000_000f / frames;
         for (int i = 0; i < acc.length; i++) {
             avg[i] = frames == 0 ? 0f : acc[i] / 1_000_000f / frames;
             acc[i] = 0;
@@ -44,6 +46,9 @@ public final class Perf {
         frames = 0;
         windowStart = now;
     }
+
+    /** Średni czas całej klatki gry (ms) z ostatniego okna pomiaru. */
+    public static float frameMs() { return frameMs; }
 
     /** Łączny czas CPU KosaVisuals na klatkę (ms). */
     public static float totalMs() {

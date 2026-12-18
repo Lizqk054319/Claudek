@@ -110,6 +110,18 @@ public class Screenshots implements FabricClientGameTest {
             srv.runCommand("gamemode spectator @a");
             srv.runCommand("effect clear @a");
 
+            // ---- Custom Sky w świecie o własnej nazwie (jak lobby na serwerach Paper/Spigot, np. skyhub.pl) ----
+            ctx.runOnClient(mc -> { HoloConfig c = HoloConfig.get(); pl.holovis.SkyHelper.applyPreset(3); c.skyEnabled = true; });
+            srv.runCommand("time set 6000");
+            srv.runCommand("execute in kosatest:lobby run tp @a 0 7 0 0 -25");
+            ctx.waitTicks(60);
+            ctx.runOnClient(mc -> System.out.println("[kosatest] wymiar: " + (mc.world == null ? "?" : mc.world.getRegistryKey().getValue())
+                    + ", zwykle niebo: " + pl.holovis.SkyHelper.normalSky(mc.world) + ", Custom Sky aktywne: " + pl.holovis.SkyHelper.active(mc.world)));
+            ctx.takeScreenshot("13b_custom_sky_lobby");
+            ctx.runOnClient(mc -> HoloConfig.get().skyEnabled = false);
+            srv.runCommand("execute in minecraft:overworld run tp @a 0 120 0");
+            ctx.waitTicks(40);
+
             // ---- Cinematic Text (tryb podglądu z własnym tekstem demo, bez Spotify) ----
             menu(ctx, "Client", "Cinematic Text", "14_menu_cinematic");
             ctx.setScreen(() -> null);
@@ -187,7 +199,80 @@ public class Screenshots implements FabricClientGameTest {
             scene(ctx, srv, "20_zachod", "12600", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~30 ~ 90 -4");
             scene(ctx, srv, "30_wschod", "23400", "execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~40 ~ -90 6");
             scene(ctx, srv, "40_noc_lawa", "18000", "execute positioned 0 0 4 positioned over motion_blocking_no_leaves run tp @a ~ ~10 ~ 0 32");
+
+            // ---- pomiary wydajności (wyniki w logu: [kosaperf]) ----
+            perfSuite(ctx, srv);
         }
+    }
+
+    /** Ustawia wszystkie przełączniki (boolean) konfiguracji na podaną wartość. */
+    private static void allToggles(boolean v) {
+        try {
+            for (java.lang.reflect.Field f : HoloConfig.class.getFields()) {
+                if (f.getType() != boolean.class || java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                String n = f.getName();
+                if (n.equals("ytMusic") || n.equals("fullbright") || n.equals("aspectOn") || n.equals("hurtCamOn")) continue;
+                f.setBoolean(HoloConfig.get(), v);
+            }
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    /** Przywraca domyślne ustawienia (kopiuje pola nowej konfiguracji). */
+    private static void defaults() {
+        try {
+            HoloConfig d = new HoloConfig();
+            for (java.lang.reflect.Field f : HoloConfig.class.getFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || java.lang.reflect.Modifier.isFinal(f.getModifiers())) continue;
+                f.set(HoloConfig.get(), f.get(d));
+            }
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    private static void measure(ClientGameTestContext ctx, String label) {
+        ctx.waitTicks(40);                                    // rozgrzanie (shadery, bufory)
+        float[] acc = new float[3];
+        int[] n = new int[1];
+        for (int i = 0; i < 6; i++) {
+            ctx.waitTicks(14);
+            ctx.runOnClient(mc -> {
+                acc[0] += pl.holovis.Perf.frameMs();
+                acc[1] += pl.holovis.Perf.totalMs();
+                n[0]++;
+            });
+        }
+        ctx.runOnClient(mc -> {
+            float fm = acc[0] / n[0], cpu = acc[1] / n[0];
+            System.out.println(String.format(java.util.Locale.ROOT, "[kosaperf] %-34s klatka %7.2f ms (%5.1f FPS) | CPU modu %5.2f ms | %s",
+                    label, fm, fm > 0 ? 1000f / fm : 0f, cpu, String.join(", ", pl.holovis.Perf.top(6))));
+        });
+    }
+
+    private static void perfSuite(ClientGameTestContext ctx, TestServerContext srv) {
+        srv.runCommand("time set 6000");
+        srv.runCommand("weather clear");
+        srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~2 ~ -90 5");
+        // trochę mobów w polu widzenia (efekty działające na encjach)
+        for (int i = 0; i < 16; i++)
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run summon villager ~" + (6 + (i % 4) * 2)
+                    + " ~ ~" + ((i / 4) * 2 - 3) + " {NoAI:1b,Silent:1b}");
+        ctx.setScreen(() -> null);
+        ctx.waitTicks(60);
+        ctx.runOnClient(mc -> allToggles(false));
+        measure(ctx, "wszystko wylaczone");
+        ctx.runOnClient(mc -> defaults());
+        measure(ctx, "ustawienia domyslne");
+        ctx.runOnClient(mc -> { defaults(); HoloConfig.get().bloom = false; });
+        measure(ctx, "domyslne bez Bloom");
+        ctx.runOnClient(mc -> { defaults(); HoloConfig.get().atmosphere = false; });
+        measure(ctx, "domyslne bez Atmosfery");
+        ctx.runOnClient(mc -> { defaults(); HoloConfig.get().godRays = false; });
+        measure(ctx, "domyslne bez promieni");
+        ctx.runOnClient(mc -> { defaults(); HoloConfig.get().imageFx = false; });
+        measure(ctx, "domyslne bez efektow obrazu");
+        ctx.runOnClient(mc -> { allToggles(true); HoloConfig.get().cinDemo = true; });
+        measure(ctx, "wszystko wlaczone");
+        ctx.runOnClient(mc -> { defaults(); pl.holovis.Spotify.setDemo(false); });
+        srv.runCommand("kill @e[type=villager]");
     }
 
     private static TestSingleplayerContext cur;

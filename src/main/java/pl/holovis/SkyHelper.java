@@ -1,6 +1,8 @@
 package pl.holovis;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.DimensionEffects;
+import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 
@@ -38,9 +40,20 @@ public final class SkyHelper {
         c.skyEnabled = true;
     }
 
-    /** Custom Sky działa tylko w Overworld i tylko gdy jest włączony. */
+    /**
+     * Czy świat ma zwykłe niebo (jak Overworld). Sprawdzamy rodzaj nieba wymiaru, a nie jego nazwę:
+     * serwery z wieloma światami (Paper/Spigot, sieci z lobby - np. skyhub.pl) wysyłają własne nazwy
+     * wymiarów ("minecraft:lobby", "minecraft:spawn"...), choć niebo jest zwykłe.
+     */
+    public static boolean normalSky(World w) {
+        if (w == null) return false;
+        if (w.getRegistryKey() == World.OVERWORLD) return true;
+        return w instanceof ClientWorld cw && cw.getDimensionEffects().getSkyType() == DimensionEffects.SkyType.NORMAL;
+    }
+
+    /** Custom Sky działa w światach ze zwykłym niebem i tylko gdy jest włączony. */
     public static boolean active(World w) {
-        return HoloConfig.get().skyEnabled && w != null && w.getRegistryKey() == World.OVERWORLD;
+        return HoloConfig.get().skyEnabled && normalSky(w);
     }
 
     private static int dim(World w, float tickDelta, int rgb) {
