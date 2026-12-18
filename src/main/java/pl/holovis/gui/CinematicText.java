@@ -35,7 +35,7 @@ public final class CinematicText {
 
     private static final Identifier GLOW = Identifier.of("holovis", "textures/misc/glow.png");
     private static final int LIGHT = LightmapTextureManager.MAX_LIGHT_COORDINATE;
-    private static final long FADE_OUT = 900, KILL_FADE = 300, APPEAR_LEAD = 350, FADE_IN = 450;
+    private static final long FADE_OUT = 900, KILL_FADE = 300, APPEAR_LEAD = 400, FADE_IN = 600;
     private static final float AWAY_DIST = 5f, AWAY_ANGLE = 110f;
     private static final long AWAY_MS = 5000;
 
@@ -92,6 +92,11 @@ public final class CinematicText {
         float dt = Math.min(0.1f, (ns - lastNs) / 1e9f);
         lastNs = ns;
 
+        if (cfg.cinematic) {
+            // czcionkę przygotowujemy zawczasu (rasteryzacja + mipmapy), a nie w chwili pojawienia się pierwszej frazy
+            UiFont.Face warm = UiFont.worldFace(true);
+            if (warm != null) warm.uploadIfDirty();
+        }
         boolean active = cfg.cinematic && mc.player != null && ctx.camera() != null && Spotify.running && Spotify.playing;
         show += ((active ? 1f : 0f) - show) * Math.min(1f, dt * 3f);
         if (show < 0.01f || ctx.camera() == null) { if (!active) { here = null; LAYOUTS.clear(); } return; }
@@ -156,7 +161,9 @@ public final class CinematicText {
         // Dwie fazy: najpierw cały tekst, potem cała poświata. Immediate kończy bufor poprzedniej warstwy,
         // gdy prosimy o inną, więc nie wolno przeplatać zapisu do dwóch warstw.
         for (int phase = 0; phase < 2; phase++) {
-            RenderLayer layer = phase == 0 ? RenderLayer.getText(face.id) : RenderLayer.getEyes(GLOW);
+            // gui_textured: odrzuca tylko piksele w pełni przezroczyste (warstwa tekstu świata ucina < 10% krycia,
+            // przez co litery przy pojawianiu się były "ucięte"); bez mgły i światła - napisy zawsze pełnej jasności
+            RenderLayer layer = phase == 0 ? RenderLayer.getGuiTextured(face.id) : RenderLayer.getEyes(GLOW);
             VertexConsumer buf = vcp.getBuffer(layer);
             VertexConsumer txt = phase == 0 ? buf : null, glow = phase == 1 ? buf : null;
             content(txt, glow, face, m, cfg, acc, pos, lines, st, cur, k);
@@ -222,9 +229,9 @@ public final class CinematicText {
             }
             float litLine = Lyrics.lit(lines, i, pos);
             for (Chunk c : lay.chunks) {
-                float inA = MathHelper.clamp((pos - c.appear) / (float) FADE_IN, 0f, 1f);
-                float outA = 1f - MathHelper.clamp((pos - c.gone) / (float) FADE_OUT, 0f, 1f);
-                float killA = 1f - MathHelper.clamp((pos - c.killAt) / (float) KILL_FADE, 0f, 1f);
+                float inA = smooth(MathHelper.clamp((pos - c.appear) / (float) FADE_IN, 0f, 1f));
+                float outA = 1f - smooth(MathHelper.clamp((pos - c.gone) / (float) FADE_OUT, 0f, 1f));
+                float killA = 1f - smooth(MathHelper.clamp((pos - c.killAt) / (float) KILL_FADE, 0f, 1f));
                 float a = show * inA * outA * killA;
                 if (a < 0.01f) continue;
                 // wejście: fraza wypływa lekko z dołu; wyjście: unosi się i gaśnie
@@ -287,6 +294,9 @@ public final class CinematicText {
         long aEnd = end(a), bEnd = end(b);
         return a.appear < bEnd && b.appear < aEnd;
     }
+
+    /** Płynny początek i koniec przejścia (bez szarpnięcia na starcie animacji). */
+    private static float smooth(float t) { return t * t * (3f - 2f * t); }
 
     /** Koniec widoczności frazy (bez przepełnienia, gdy fraza nie ma wymuszonego zniknięcia). */
     private static long end(Chunk c) {
@@ -409,11 +419,8 @@ public final class CinematicText {
         v.vertex(m, px(x0, y1), py(x0, y1), pz(x0, y1)).color(col).texture(u0, v1).light(LIGHT);
         v.vertex(m, px(x1, y1), py(x1, y1), pz(x1, y1)).color(col).texture(u1, v1).light(LIGHT);
         v.vertex(m, px(x1, y0), py(x1, y0), pz(x1, y0)).color(col).texture(u1, v0).light(LIGHT);
-        // druga strona (bez względu na odrzucanie tylnych ścian litery są widoczne)
-        v.vertex(m, px(x1, y0), py(x1, y0), pz(x1, y0)).color(col).texture(u1, v0).light(LIGHT);
-        v.vertex(m, px(x1, y1), py(x1, y1), pz(x1, y1)).color(col).texture(u1, v1).light(LIGHT);
-        v.vertex(m, px(x0, y1), py(x0, y1), pz(x0, y1)).color(col).texture(u0, v1).light(LIGHT);
-        v.vertex(m, px(x0, y0), py(x0, y0), pz(x0, y0)).color(col).texture(u0, v0).light(LIGHT);
+        // tylko przód: basis() zawsze obraca napis czytelnie do kamery, więc ta kolejność jest przednią ścianą
+        // (podwójne ściany przy warstwie bez odrzucania tyłów dawałyby podwójne krycie)
     }
 
     private static void sprite(VertexConsumer v, Matrix4f m, float cx, float cy, float r, int col) {

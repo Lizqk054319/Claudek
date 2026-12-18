@@ -94,6 +94,8 @@ public final class UiFont {
         boolean dirty, linear;
         private final int pad;
         private NativeImage[] mips;
+        private int[][] mipA;                    // krycie na poziomach mipmap (bez odczytu z obrazu)
+        private int dirtyY0 = Integer.MAX_VALUE, dirtyY1 = 0;
         private static final int MIPS = 4;
 
         Face(Typeface tf, int px) { this(tf, px, ""); }
@@ -116,7 +118,13 @@ public final class UiFont {
                 // mipmapy: gładkie pomniejszanie liter z daleka (bez "rwania" krawędzi)
                 com.mojang.blaze3d.platform.TextureUtil.prepareImage(tex.getGlId(), MIPS, ATLAS, ATLAS);
                 mips = new NativeImage[MIPS];
-                for (int l = 1; l <= MIPS; l++) mips[l - 1] = new NativeImage(ATLAS >> l, ATLAS >> l, false);
+                mipA = new int[MIPS + 1][];
+                mipA[0] = new int[ATLAS * ATLAS];
+                for (int l = 1; l <= MIPS; l++) {
+                    mips[l - 1] = new NativeImage(ATLAS >> l, ATLAS >> l, false);
+                    mipA[l] = new int[(ATLAS >> l) * (ATLAS >> l)];
+                    for (int yy = 0; yy < (ATLAS >> l); yy++) for (int xx = 0; xx < (ATLAS >> l); xx++) mips[l - 1].setColorArgb(xx, yy, 0x00FFFFFF);
+                }
             }
             this.id = Identifier.of("holovis", "dyn/font_" + tf.name + "_" + px + tag);
             MinecraftClient.getInstance().getTextureManager().registerTexture(id, tex);
@@ -158,6 +166,7 @@ public final class UiFont {
                         // lekkie wzmocnienie pokrycia: litery pełniejsze i ostrzejsze (jak w przeglądarce)
                         int al = Math.round((float) Math.pow(cov, 0.8) * 255f);
                         img.setColorArgb(penX + xx, penY + yy, (al << 24) | 0xFFFFFF);
+                        if (mipA != null) mipA[0][(penY + yy) * ATLAS + penX + xx] = al;
                     }
                 }
             } finally {
@@ -168,6 +177,8 @@ public final class UiFont {
             penX += w + pad;
             rowH = Math.max(rowH, h);
             dirty = true;
+            dirtyY0 = Math.min(dirtyY0, penY);
+            dirtyY1 = Math.max(dirtyY1, penY + h);
             return g;
         }
 
@@ -182,15 +193,19 @@ public final class UiFont {
             if (!linear || mips == null) { tex.upload(); return; }
             tex.bindTexture();
             img.upload(0, 0, 0, false);
-            // poziomy mipmap: średnia z 2x2 (kolor zawsze biały, liczy się tylko krycie)
-            int[] src = new int[ATLAS * ATLAS];
-            for (int y = 0; y < ATLAS; y++) for (int x = 0; x < ATLAS; x++) src[y * ATLAS + x] = img.getColorArgb(x, y) >>> 24;
+            // poziomy mipmap: średnia z 2x2 (kolor zawsze biały, liczy się tylko krycie).
+            // Liczymy tylko pas wierszy, w którym przybyły nowe litery - bez przycięcia klatki.
+            int step = 1 << MIPS;
+            int r0 = Math.max(0, (dirtyY0 / step) * step), r1 = Math.min(ATLAS, ((dirtyY1 + step - 1) / step) * step);
+            dirtyY0 = Integer.MAX_VALUE;
+            dirtyY1 = 0;
             int sw = ATLAS;
-            for (int l = 1; l <= MIPS; l++) {
+            for (int l = 1; l <= MIPS && r1 > r0; l++) {
                 int dw = sw >> 1;
-                int[] dst = new int[dw * dw];
+                int[] src = mipA[l - 1], dst = mipA[l];
                 NativeImage mi = mips[l - 1];
-                for (int y = 0; y < dw; y++) {
+                int y0 = r0 >> l, y1 = r1 >> l;
+                for (int y = y0; y < y1; y++) {
                     for (int x = 0; x < dw; x++) {
                         int i0 = (y * 2) * sw + x * 2;
                         int av = (src[i0] + src[i0 + 1] + src[i0 + sw] + src[i0 + sw + 1] + 2) >> 2;
@@ -199,7 +214,6 @@ public final class UiFont {
                     }
                 }
                 mi.upload(l, 0, 0, false);
-                src = dst;
                 sw = dw;
             }
             tex.setFilter(true, true);           // trójliniowe filtrowanie

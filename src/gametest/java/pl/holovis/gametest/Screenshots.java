@@ -124,6 +124,10 @@ public class Screenshots implements FabricClientGameTest {
             ctx.runOnClient(mc -> { pl.holovis.Spotify.demoAt(9000); pl.holovis.gui.CinematicText.skipIntro(); });
             ctx.waitTicks(20);
             ctx.takeScreenshot("16_cinematic_przed_graczem");
+            // w trakcie pojawiania się frazy (półprzezroczysta): litery mają być całe, bez ucięć
+            ctx.runOnClient(mc -> pl.holovis.Spotify.demoAt(11400));
+            ctx.waitTicks(1);
+            ctx.takeScreenshot("16a_cinematic_pojawianie");
             // obrót kamery o 40°: napisy mają zostać w miejscu
             srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -50 0");
             ctx.waitTicks(3);
