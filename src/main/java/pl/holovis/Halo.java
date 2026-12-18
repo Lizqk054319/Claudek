@@ -55,6 +55,8 @@ public final class Halo {
             boolean self = p == mc.player;
             if (self && firstPerson) continue;
             if (!self && !cfg.haloOthers) continue;
+            if (p.squaredDistanceTo(cam) > 65 * 65) continue;
+            if (ctx.frustum() != null && !ctx.frustum().isVisible(p.getBoundingBox().expand(0.6, 1.2, 0.6))) continue;   // poza polem widzenia
             Vec3d lp = p.getLerpedPos(td);
             if (lp.squaredDistanceTo(cam) > 64 * 64) continue;
 

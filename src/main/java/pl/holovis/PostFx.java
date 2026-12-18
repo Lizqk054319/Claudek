@@ -166,11 +166,12 @@ public final class PostFx {
                 } else {
                     vec3 c = texture(uTex, uv).rgb;
                     if (uFx.z > 0.001) {
-                        vec3 n = tap(uTex, vec2(1.0, 0.0)) + tap(uTex, vec2(-1.0, 0.0)) + tap(uTex, vec2(0.0, 1.0)) + tap(uTex, vec2(0.0, -1.0));
-                        vec3 sharp = c + (c - n * 0.25) * uFx.z;
+                        vec3 nr = tap(uTex, vec2(1.0, 0.0)), nl = tap(uTex, vec2(-1.0, 0.0));
+                        vec3 nu = tap(uTex, vec2(0.0, 1.0)), nd = tap(uTex, vec2(0.0, -1.0));
+                        vec3 sharp = c + (c - (nr + nl + nu + nd) * 0.25) * uFx.z;
                         // bez jasnych/ciemnych obwódek: wynik zostaje w zakresie sąsiadów
-                        vec3 lo = min(c, min(tap(uTex, vec2(1.0, 0.0)), tap(uTex, vec2(0.0, 1.0))));
-                        vec3 hi = max(c, max(tap(uTex, vec2(-1.0, 0.0)), tap(uTex, vec2(0.0, -1.0))));
+                        vec3 lo = min(min(c, min(nr, nl)), min(nu, nd));
+                        vec3 hi = max(max(c, max(nr, nl)), max(nu, nd));
                         c = clamp(sharp, lo - 0.04, hi + 0.04);
                     }
                     if ((uFlags & 1) != 0) {
@@ -390,11 +391,6 @@ public final class PostFx {
         curTex = newTexture(w, h, GL11.GL_RGBA8);
         compTex = newTexture(w, h, GL11.GL_RGBA8);
         compFbo = newFbo(compTex);
-        for (int i = 0; i < 2; i++) {
-            // wynik motion blura w 16-bitowych floatach: bez tego przy setkach FPS obraz się "przykleja" i migocze
-            resTex[i] = newTexture(w, h, GL30.GL_RGBA16F);
-            resFbo[i] = newFbo(resTex[i]);
-        }
         int lw = Math.max(2, w / 2), lh = Math.max(2, h / 2);
         for (int i = 0; i < MAX_LV; i++) {
             lw = Math.max(1, lw / 2);
@@ -412,6 +408,25 @@ public final class PostFx {
         raysFbo = newFbo(raysTex);
         havePrev = false;
         rd = 0;
+    }
+
+    /** Bufory motion blura (2x pełna rozdzielczość, 16-bit) - tworzone dopiero, gdy motion blur jest włączony. */
+    private static void ensureMotion(int w, int h) {
+        if (resTex[0] != 0) return;
+        for (int i = 0; i < 2; i++) {
+            // wynik motion blura w 16-bitowych floatach: bez tego przy setkach FPS obraz się "przykleja" i migocze
+            resTex[i] = newTexture(w, h, GL30.GL_RGBA16F);
+            resFbo[i] = newFbo(resTex[i]);
+        }
+        havePrev = false;
+        rd = 0;
+    }
+
+    private static void freeMotion() {
+        for (int i = 0; i < 2; i++) {
+            del(resTex[i], resFbo[i]);
+            resTex[i] = resFbo[i] = 0;
+        }
     }
 
     private static void ensureBlur(int w, int h) {
@@ -698,7 +713,10 @@ public final class PostFx {
         frameDt = MathHelper.clamp((now - lastNs) / 1_000_000_000f, 0.001f, 0.1f);
         lastNs = now;
         boolean mb = cfg.motionBlur && cfg.motionBlurAmount > 0.01f;
-        if (!mb) havePrev = false;
+        if (!mb) {
+            havePrev = false;
+            if (resTex[0] != 0) { save(); try { freeMotion(); } finally { restore(); } }   // zwalniamy ~33 MB VRAM (1080p)
+        }
         if (failed || shaderPackActive()) return;
 
         Env e = env(ctx, cfg);
@@ -725,12 +743,26 @@ public final class PostFx {
             prepare();
             int target = sDraw;
 
-            // 1) kopia aktualnej klatki
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, target);
-            GL13.glActiveTexture(GL13.GL_TEXTURE0);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, curTex);
-            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
-            int src = curTex;
+            if (mb) ensureMotion(w, h);
+
+            // 1) obraz gry: czytamy prosto z bufora gry (bez kopiowania całej klatki), a gdy to niemożliwe - kopia
+            int frame = mainColor(target, w, h);
+            int mainFilter = -1;
+            if (frame > 0) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE0);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, frame);
+                mainFilter = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER);
+                // próbki dwuliniowe bloomu potrzebują filtrowania liniowego (przywracamy po efektach)
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            } else {
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, target);
+                GL13.glActiveTexture(GL13.GL_TEXTURE0);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, curTex);
+                GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+                frame = curTex;
+            }
+            int src = frame;
 
             if (composite) {
                 int depthTex = 0;
@@ -755,13 +787,13 @@ public final class PostFx {
                 GL20.glUniform1i(uFlags, depthTex > 0 ? 16 : 0);
 
                 int levels = 0;
-                if (bloom) levels = bloomChain(cfg, w, h);
+                if (bloom) levels = bloomChain(cfg, frame, w, h);
                 if (rays) {
                     GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, raysFbo);
                     GL20.glUniform2f(uSunUv, e.sunU, e.sunV);
                     GL20.glUniform1f(uMix, (float) w / h);
                     GL20.glUniform1i(uIters, RAY_SAMPLES[quality()]);
-                    pass(8, curTex, curTex, rw4, rh4);
+                    pass(8, frame, frame, rw4, rh4);
                 }
 
                 // złożenie -> compTex
@@ -780,7 +812,7 @@ public final class PostFx {
                 float bk = MathHelper.clamp(cfg.bloomIntensity, 0f, 1f) * BLOOM_GAIN;
                 GL20.glUniform4f(uFx, bk, vig, sharp, e.raysK * 0.45f);
                 bindUnit(3, rays ? raysTex : 0);
-                pass(5, curTex, bloom ? upTex[0] : curTex, w, h);
+                pass(5, frame, bloom ? upTex[0] : frame, w, h);
                 bindUnit(2, 0);
                 bindUnit(3, 0);
                 src = compTex;
@@ -801,8 +833,22 @@ public final class PostFx {
             }
 
             // z powrotem do gry
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target);
-            pass(2, src, src, w, h);
+            if (frame != curTex && mainFilter >= 0) {
+                // przywracamy filtr bufora gry, zanim do niego zapiszemy (gra rysuje go dalej "piksel w piksel")
+                bindUnit(0, frame);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, mainFilter);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, mainFilter == GL11.GL_LINEAR ? GL11.GL_LINEAR : GL11.GL_NEAREST);
+                bindUnit(0, 0);
+            }
+            if (src == compTex) {
+                // wynik złożenia (RGBA8) -> gra: szybkie kopiowanie sprzętowe zamiast przejścia shadera
+                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, compFbo);
+                GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target);
+                GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+            } else {
+                GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, target);
+                pass(2, src, src, w, h);
+            }
             timerEnd();
         } catch (Throwable t) {
             failed = true;
@@ -812,19 +858,33 @@ public final class PostFx {
         }
     }
 
+    /**
+     * Tekstura koloru bufora gry, jeśli efekty mogą ją czytać bezpośrednio (bez kopii klatki):
+     * rysujemy właśnie do głównego bufora i ma on nasz rozmiar. 0 = trzeba skopiować.
+     */
+    private static int mainColor(int target, int w, int h) {
+        try {
+            Framebuffer fb = MinecraftClient.getInstance().getFramebuffer();
+            if (fb == null || fb.fbo != target || fb.textureWidth != w || fb.textureHeight != h) return 0;
+            return Math.max(0, fb.getColorAttachment());
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     /** Waga szerszych poziomów bloomu przy powiększaniu. */
     static final float BLOOM_SPREAD = 1.35f;
     /** Moc bloomu przy suwaku 100%. */
     static final float BLOOM_GAIN = 0.6f;
 
     /** Bloom: jasne miejsca od razu na 1/4, zmniejszenia do 1/2^n, powiększenia z sumowaniem. Wynik w upTex[0] (1/4). */
-    private static int bloomChain(HoloConfig cfg, int w, int h) {
+    private static int bloomChain(HoloConfig cfg, int frame, int w, int h) {
         int levels = Math.min(BLOOM_LEVELS[quality()], MAX_LV);
         while (levels > 2 && (lvW[levels - 1] < 4 || lvH[levels - 1] < 4)) levels--;
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, dnFbo[0]);
         GL20.glUniform1f(uMix, MathHelper.clamp(cfg.bloomThreshold, 0.4f, 0.98f));
         GL20.glUniform2f(uStep, 1.5f / w, 1.5f / h);   // poziom 0 = 1/4 rozdzielczości: 4 próbki dwuliniowe pokrywają 4x4 piksele
-        pass(4, curTex, curTex, lvW[0], lvH[0]);
+        pass(4, frame, frame, lvW[0], lvH[0]);
         for (int i = 1; i < levels; i++) {
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, dnFbo[i]);
             GL20.glUniform2f(uStep, 1f / lvW[i - 1], 1f / lvH[i - 1]);

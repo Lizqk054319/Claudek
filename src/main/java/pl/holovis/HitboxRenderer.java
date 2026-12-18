@@ -42,8 +42,10 @@ public final class HitboxRenderer {
         long now = Util.getMeasuringTimeMs();
         boolean firstPerson = mc.options.getPerspective().isFirstPerson();
 
-        // 1) zbierz boxy (współrzędne względem kamery - dokładność float)
-        List<Box> boxes = new ArrayList<>();
+        // 1) zbierz boxy (współrzędne względem kamery - dokładność float); poza polem widzenia - pomijamy
+        net.minecraft.client.render.Frustum frustum = ctx.frustum();
+        List<Box> boxes = BOXES;
+        boxes.clear();
         for (Entity e : world.getEntities()) {
             if (e.isRemoved()) continue;
             if (e == mc.getCameraEntity() && firstPerson) continue;
@@ -52,12 +54,15 @@ public final class HitboxRenderer {
                 case MOBS -> { if (!(e instanceof LivingEntity) || e instanceof PlayerEntity) continue; }
                 default -> {}
             }
+            if (e.squaredDistanceTo(cam) > 97 * 97) continue;           // tanie odrzucenie przed resztą obliczeń
+            if (frustum != null && !frustum.isVisible(e.getBoundingBox().expand(0.5))) continue;
             Vec3d lerped = e.getLerpedPos(td);
             if (lerped.squaredDistanceTo(cam) > 96 * 96) continue;
             Box b = e.getBoundingBox().offset(lerped.subtract(e.getPos())).offset(-cam.x, -cam.y, -cam.z);
             boxes.add(b);
         }
         if (boxes.isEmpty()) return;
+        // (lista BOXES jest używana ponownie w każdej klatce)
 
         MatrixStack.Entry entry = ms.peek();
         Matrix4f mat = entry.getPositionMatrix();
@@ -106,6 +111,8 @@ public final class HitboxRenderer {
         }
         if (vcp instanceof VertexConsumerProvider.Immediate imm) imm.draw(RenderLayer.getLines());
     }
+
+    private static final List<Box> BOXES = new ArrayList<>();
 
     private static float scanT(long now, int k) {
         return ((now / 1800f) + k * 0.5f) % 1f;

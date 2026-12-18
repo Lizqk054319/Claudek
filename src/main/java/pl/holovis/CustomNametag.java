@@ -128,6 +128,8 @@ public final class CustomNametag {
                 d = KosaNet.tagOf(p.getUuid());
             }
             if (d == null || p.isInvisible()) continue;
+            if (p.squaredDistanceTo(cam) > 49 * 49) continue;
+            if (ctx.frustum() != null && !ctx.frustum().isVisible(p.getBoundingBox().expand(1.5, 3.5, 1.5))) continue;   // poza polem widzenia
             Vec3d lp = p.getLerpedPos(td);
             if (lp.squaredDistanceTo(cam) > 48 * 48) continue;
             float h = Math.max(0.1f, Math.min(3f, d.height()));
