@@ -82,7 +82,7 @@ public final class HudRenderer {
         c.arX = 0.80f; c.arY = 0.88f;
         c.ksX = 0.01f; c.ksY = 0.62f;
         c.ksScale = 1f;
-        c.cbX = 0.44f; c.cbY = 0.62f; c.cbScale = 1f;
+        c.cbX = 0.36f; c.cbY = 0.46f; c.cbScale = 1f;
         c.wmScale = c.coScale = c.spScale = c.spCardScale = c.tgScale = c.cdScale = c.poScale = c.arScale = 1f;
     }
 

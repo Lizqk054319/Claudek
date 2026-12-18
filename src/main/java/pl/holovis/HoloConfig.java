@@ -128,7 +128,7 @@ public class HoloConfig {
     public ColorSetting hmColor = new ColorSetting(0xFFFFFF), hmKillColor = new ColorSetting(0xFF3B4D);
     public boolean combo = false;
     public ColorSetting comboColor = new ColorSetting(0xA78BFA);
-    public float cbX = 0.44f, cbY = 0.62f, cbScale = 1f;
+    public float cbX = 0.36f, cbY = 0.46f, cbScale = 1f;
     public boolean hitParticles = false;
     public int hpType = 0;                   // 0 krytyczne, 1 magiczne, 2 oba
     public float hpAmount = 0.35f;
