@@ -26,7 +26,7 @@ public final class Chat {
     }
 
     /** Zwykła wiadomość. */
-    public static Text msg(String s) {
+    public static MutableText msg(String s) {
         return prefix().append(part(s, TEXT));
     }
 

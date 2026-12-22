@@ -15,6 +15,9 @@
     "EntityDisplayNameMixin",
     "CrosshairMixin",
     "DimensionEffectsMixin",
-    "EntityAnimationMixin"
+    "EntityAnimationMixin",
+    "TextVisitFactoryMixin",
+    "LabelMixin",
+    "LivingLabelMixin"
   ]
 }

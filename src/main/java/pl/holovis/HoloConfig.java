@@ -122,6 +122,15 @@ public class HoloConfig {
     public int espStyle = 2;   // 0 pierścień, 1 okrąg pod nogami, 2 duszki, 3 aura
     public ColorSetting espColor = new ColorSetting(0xB04CFF);
     public float espTrail = 1f;   // grubość smug duszków
+    // Health Indicators: życie nad głowami
+    public boolean healthInd = false, hiArmor = false, hiMobs = false;
+    public int hiMode = 0;                   // 0 serca, 1 pasek, 2 liczba
+    public float hiSize = 1f, hiOffset = 0f;
+
+    // Nick Hider (tylko u ciebie)
+    public boolean nickHider = false, nhHideOwn = false;
+    public String nhFakeNick = "";
+
     // PVP: Hit Marker, Combo Counter, Hit Particles (wyłącznie wizualne)
     public boolean hitMarker = false, hmKill = true;
     public float hmSize = 0.5f, hmTime = 0.45f;

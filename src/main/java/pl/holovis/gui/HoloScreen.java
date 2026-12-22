@@ -157,6 +157,18 @@ public class HoloScreen extends Screen {
         hp.s.add(new SliderSet("Ilość", () -> c.hpAmount, v -> c.hpAmount = v, null, v -> (1 + Math.round(v * 3f)) + "x"));
         hp.s.add(new InfoSet("Dodatkowe cząsteczki przy", "trafieniu - widoczne tylko u ciebie.", ""));
         vis.mods.add(hp);
+
+        List<String> hiModes = List.of("Hearts", "Bar", "Number");
+        Module hi = new Module("Health Indicators", () -> c.healthInd, v -> c.healthInd = v);
+        hi.s.add(new DropdownSet("Display", () -> hiModes, () -> c.hiMode, i -> c.hiMode = i));
+        hi.s.add(new ToggleSet("Armor", () -> c.hiArmor, v -> c.hiArmor = v));
+        hi.s.add(new SliderSet("Size", () -> (c.hiSize - 0.5f) / 1.5f, v -> c.hiSize = 0.5f + v * 1.5f, null,
+                v -> String.format(java.util.Locale.ROOT, "%.1fx", 0.5f + v * 1.5f)));
+        hi.s.add(new ToggleSet("Mobs", () -> c.hiMobs, v -> c.hiMobs = v));
+        hi.s.add(new SliderSet("Wysokość", () -> c.hiOffset / 25f, v -> c.hiOffset = Math.round(v * 50f) / 2f, null,
+                v -> String.format(java.util.Locale.ROOT, "%.1f", Math.round(v * 50f) / 2f)));
+        hi.s.add(new InfoSet("Życie nad głowami graczy.", "Strzałki góra/dół w grze zmieniają", "wysokość (0 - 25.0)."));
+        vis.mods.add(hi);
         panels.add(vis);
 
         // ---------------- Animations ----------------
@@ -474,6 +486,15 @@ public class HoloScreen extends Screen {
         kt.s.add(new InfoSet("Neonowe K przy nicku", "(nad głową i w TAB).", "Widać je u siebie i u bota", "UwU_Lizaczek."));
         cl.mods.add(kt);
         cl.mods.add(sp);   // Spotify w kategorii Client
+
+        Module nh = new Module("Nick Hider", () -> c.nickHider, v -> c.nickHider = v);
+        nh.s.add(new ToggleSet("Hide Your Nick", () -> c.nhHideOwn, v -> c.nhHideOwn = v));
+        nh.s.add(new TextSet("Your Fake Nick", "puste = \"Ty\"", 16,
+                ch -> Character.isLetterOrDigit(ch) || ch == '_' || ch == ' ' || ch == '.' || ch == '-',
+                () -> c.nhFakeNick, v -> c.nhFakeNick = v));
+        nh.s.add(new InfoSet("Ukrywa nicki innych graczy nad głowami.", "Hide Your Nick: twój nick (czat, tab,",
+                "F5) zmienia się na Fake Nick. Widzisz to tylko ty."));
+        cl.mods.add(nh);
         cl.mods.add(cin);
 
         Module perf = new Module("Wydajność", null, null);
@@ -558,6 +579,7 @@ public class HoloScreen extends Screen {
             java.util.Map.entry("Hitbox Customizer", "Styl i kolor hitboxów (F3+B)"),
             java.util.Map.entry("Target Effect", "Efekt wokół gracza, którego bijesz"),
             java.util.Map.entry("Hit Color", "Kolor mignięcia trafionego celu"),
+            java.util.Map.entry("Health Indicators", "Serca, pasek albo liczba nad głowami"),
             java.util.Map.entry("Hit Marker", "Znacznik X przy celowniku po trafieniu"),
             java.util.Map.entry("Combo Counter", "Licznik trafień z rzędu"),
             java.util.Map.entry("Hit Particles", "Więcej cząsteczek przy trafieniu"),
@@ -594,6 +616,7 @@ public class HoloScreen extends Screen {
             java.util.Map.entry("Rozmycie klienta", "Rozmycie gry za menu"),
             java.util.Map.entry("Kosa Nametag", "Neonowe K przy nicku"),
             java.util.Map.entry("Spotify", "Aktualny utwór i sterowanie"),
+            java.util.Map.entry("Nick Hider", "Ukryj nicki graczy i swój (tylko u ciebie)"),
             java.util.Map.entry("Cinematic Text", "Tekst piosenki przed tobą, litera po literze"),
             java.util.Map.entry("Keystrokes", "Klawisze WASD, mysz i CPS"),
             java.util.Map.entry("Celownik", "Własny, ostry celownik"),
@@ -1027,6 +1050,7 @@ public class HoloScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         justClosed = null;
+        if (focusedText != null && !focusedText.hit(mx, my)) { focusedText = null; HoloConfig.save(); }   // klik obok kończy wpisywanie
         if (popup != null) {
             if (popup.contains(mx, my)) {
                 popup.hex.focus = false;                 // klik poza polem HEX kończy wpisywanie
@@ -1124,6 +1148,7 @@ public class HoloScreen extends Screen {
     @Override
     public boolean charTyped(char chr, int modifiers) {
         if (popup != null && popup.hex.type(chr)) return true;
+        if (focusedText != null) { focusedText.type(chr); return true; }
         if (searchFocus && chr >= 32 && filter.length() < 24) {
             filter += chr;
             scroll = scrollTarget = 0f;
@@ -1135,6 +1160,7 @@ public class HoloScreen extends Screen {
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
         if (popup != null && popup.hex.key(key)) return true;
+        if (focusedText != null) { focusedText.key(key, mods); return true; }
         if (popup != null && key == GLFW.GLFW_KEY_ESCAPE) { popup = null; return true; }
         if (searchFocus) {
             if (key == GLFW.GLFW_KEY_BACKSPACE && !filter.isEmpty()) { filter = filter.substring(0, filter.length() - 1); return true; }
@@ -1224,6 +1250,67 @@ public class HoloScreen extends Screen {
         boolean draggable() { return false; }
         boolean hit(double mx, double my) { return mx >= x && mx < x + w && my >= y && my < y + h(); }
         boolean hover(int mx, int my) { return hit(mx, my); }
+    }
+
+    /** Aktualnie edytowane pole tekstowe (klawiatura trafia do niego). */
+    private TextSet focusedText;
+
+    /**
+     * Pole tekstowe w ustawieniach: kliknij, wpisz, Enter/Esc lub klik obok kończy. Zapis na bieżąco.
+     * Ctrl+V wkleja, Ctrl+Backspace czyści.
+     */
+    private class TextSet extends Setting {
+        final String label, placeholder;
+        final java.util.function.Supplier<String> get;
+        final java.util.function.Consumer<String> set;
+        final int max;
+        final java.util.function.IntPredicate allowed;
+        TextSet(String label, String placeholder, int max, java.util.function.IntPredicate allowed,
+                java.util.function.Supplier<String> get, java.util.function.Consumer<String> set) {
+            this.label = label; this.placeholder = placeholder; this.max = max; this.allowed = allowed; this.get = get; this.set = set;
+        }
+        int h() { return 34; }
+        void draw(DrawContext c, int mx, int my) {
+            boolean focus = focusedText == this;
+            float f = anim(this, focus ? 1f : (hover(mx, my) ? 0.5f : 0f), 14f);
+            txt(c, label, x, y + 2, txtC, 0.9f);
+            int fy = y + 14, fh = 18;
+            Ui.rrect(c, x, fy, w, fh, 5, argb(C_FIELD, 1f));
+            Ui.outline(c, x, fy, w, fh, 5, argb(mix(C_LINE, accent, f), 1f));
+            String v = get.get();
+            boolean empty = v == null || v.isEmpty();
+            String shown = empty ? (focus ? "" : placeholder) : v;
+            String fit = Ui.trimEnd(shown, w - 16);
+            txt(c, fit, x + 7, fy + 5, empty ? C_MUTED : txtC, empty ? 0.7f : 1f);
+            if (focus && (net.minecraft.util.Util.getMeasuringTimeMs() / 500) % 2 == 0) {
+                float cx = x + 7 + Ui.widthF(empty ? "" : fit, false, Ui.SIZE) + 1;
+                Ui.rrect(c, cx, fy + 4, 1, 10, 0, argb(accent, 1f));
+            }
+        }
+        boolean click(double mx, double my, int b) {
+            focusedText = this;
+            return true;
+        }
+        void type(char chr) {
+            String v = get.get() == null ? "" : get.get();
+            if (chr < 32 || v.length() >= max || (allowed != null && !allowed.test(chr))) return;
+            set.accept(v + chr);
+        }
+        void key(int key, int mods) {
+            String v = get.get() == null ? "" : get.get();
+            boolean ctrl = (mods & GLFW.GLFW_MOD_CONTROL) != 0;
+            if (key == GLFW.GLFW_KEY_BACKSPACE && !v.isEmpty()) set.accept(ctrl ? "" : v.substring(0, v.length() - 1));
+            else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_ESCAPE) { focusedText = null; HoloConfig.save(); }
+            else if (ctrl && key == GLFW.GLFW_KEY_V) {
+                String clip = client == null ? "" : client.keyboard.getClipboard();
+                StringBuilder sb = new StringBuilder(v);
+                for (char ch : clip.toCharArray()) {
+                    if (sb.length() >= max) break;
+                    if (ch >= 32 && (allowed == null || allowed.test(ch))) sb.append(ch);
+                }
+                set.accept(sb.toString());
+            }
+        }
     }
 
     private class ColorRow extends Setting {

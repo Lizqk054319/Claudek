@@ -38,7 +38,7 @@ import pl.holovis.gui.HoloScreen;
 import java.util.Locale;
 
 public class HoloVisClient implements ClientModInitializer {
-    public static KeyBinding OPEN_MENU, SP_NEXT, SP_PREV, SP_TOGGLE;
+    public static KeyBinding OPEN_MENU, SP_NEXT, SP_PREV, SP_TOGGLE, HI_UP, HI_DOWN, WAYPOINTS;
 
     private static LivingEntity lastTarget;
     private static int lastTargetTicks;
@@ -167,6 +167,8 @@ public class HoloVisClient implements ClientModInitializer {
         SP_NEXT = key("key.holovis.spotify_next", GLFW.GLFW_KEY_RIGHT_BRACKET);
         SP_PREV = key("key.holovis.spotify_prev", GLFW.GLFW_KEY_LEFT_BRACKET);
         SP_TOGGLE = key("key.holovis.spotify_toggle", GLFW.GLFW_KEY_BACKSLASH);
+        HI_UP = key("key.holovis.health_up", GLFW.GLFW_KEY_UP);
+        HI_DOWN = key("key.holovis.health_down", GLFW.GLFW_KEY_DOWN);
 
         // /kosa (albo /holovis): menu, toggle, clickgui <klawisz>, config [load|save|copy|list], ghost, killtest
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
@@ -239,6 +241,8 @@ public class HoloVisClient implements ClientModInitializer {
             while (SP_NEXT.wasPressed()) Spotify.next();
             while (SP_PREV.wasPressed()) Spotify.previous();
             while (SP_TOGGLE.wasPressed()) Spotify.toggle();
+            while (HI_UP.wasPressed()) if (HoloConfig.get().healthInd) HealthIndicators.nudge(mc, true);
+            while (HI_DOWN.wasPressed()) if (HoloConfig.get().healthInd) HealthIndicators.nudge(mc, false);
 
             TargetHud.tick(mc);
             PvpHits.tick(mc);
@@ -317,6 +321,7 @@ public class HoloVisClient implements ClientModInitializer {
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.JUMP, () -> JumpCircles.render(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.PARTICLES, () -> WorldParticles.render(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.TARGET_PROJ, () -> TargetHud.project(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.HEALTH, () -> HealthIndicators.render(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.CINEMATIC, () -> pl.holovis.gui.CinematicText.render(c)));
         WorldRenderEvents.BEFORE_ENTITIES.register(c -> Perf.run(Perf.POSTFX_PRE, () -> PostFx.onBeforeEntities(c)));
         WorldRenderEvents.END.register(c -> Perf.run(Perf.POSTFX, () -> PostFx.onWorldEnd(c)));

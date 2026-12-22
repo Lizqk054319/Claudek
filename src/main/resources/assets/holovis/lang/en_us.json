@@ -3,5 +3,8 @@
   "key.holovis.spotify_next": "Spotify: next track",
   "key.holovis.spotify_prev": "Spotify: previous track",
   "key.holovis.spotify_toggle": "Spotify: play / pause",
-  "key.categories.holovis": "KosaVisuals"
+  "key.categories.holovis": "KosaVisuals",
+  "key.holovis.health_up": "Health Indicators: raise",
+  "key.holovis.health_down": "Health Indicators: lower",
+  "key.holovis.waypoints": "Waypoints: list and add"
 }

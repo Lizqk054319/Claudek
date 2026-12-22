@@ -269,6 +269,35 @@ public class Screenshots implements FabricClientGameTest {
             ctx.setScreen(() -> null);
             ctx.runOnClient(mc -> pl.holovis.GhostBot.remove(mc));
 
+            // ---- Health Indicators: serca / pasek / liczba + zbroja (mob z nazwą i zbroją) ----
+            srv.runCommand("time set 6000");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -90 5");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run summon husk ~4 ~ ~ {NoAI:1b,Silent:1b,Health:13f,AbsorptionAmount:4f,CustomName:'\"Przeciwnik\"',ArmorItems:[{id:\"minecraft:diamond_boots\",count:1,components:{\"minecraft:damage\":300}},{id:\"minecraft:iron_leggings\",count:1},{id:\"minecraft:diamond_chestplate\",count:1,components:{\"minecraft:damage\":420}},{id:\"minecraft:golden_helmet\",count:1}]}");
+            ctx.runOnClient(mc -> { HoloConfig c = HoloConfig.get(); c.healthInd = true; c.hiMobs = true; c.hiArmor = true; c.hiSize = 1.4f; });
+            for (int mode = 0; mode < 3; mode++) {
+                int md = mode;
+                ctx.runOnClient(mc -> HoloConfig.get().hiMode = md);
+                ctx.waitTicks(8);
+                ctx.takeScreenshot("64_health_" + (md == 0 ? "serca" : md == 1 ? "pasek" : "liczba"));
+            }
+            ctx.runOnClient(mc -> { HoloConfig.get().hiMode = 0; pl.holovis.HealthIndicators.nudge(mc, true); pl.holovis.HealthIndicators.nudge(mc, true); pl.holovis.HealthIndicators.nudge(mc, true); });
+            ctx.waitTicks(4);
+            ctx.takeScreenshot("65_health_wyzej_komunikat");
+            ctx.runOnClient(mc -> { HoloConfig c = HoloConfig.get(); c.healthInd = false; c.hiOffset = 0f; });
+            srv.runCommand("kill @e[type=husk]");
+
+            // ---- Nick Hider: twój nick na czacie zamieniony na Fake Nick (tylko u ciebie) ----
+            ctx.runOnClient(mc -> {
+                HoloConfig c = HoloConfig.get(); c.nickHider = true; c.nhHideOwn = true; c.nhFakeNick = "KosaFan";
+                String me = mc.getSession().getUsername();
+                mc.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal("<" + me + "> to jest moja wiadomość (prawdziwy nick: ukryty)"));
+            });
+            ctx.setScreen(() -> new net.minecraft.client.gui.screen.ChatScreen(""));
+            ctx.waitTicks(5);
+            ctx.takeScreenshot("66_nickhider_czat");
+            ctx.setScreen(() -> null);
+            ctx.runOnClient(mc -> { HoloConfig c = HoloConfig.get(); c.nickHider = false; c.nhHideOwn = false; });
+
             // ---- menu z białym akcentem (kontrast przełączników) ----
             ctx.runOnClient(mc -> HoloConfig.get().guiColor.set(0xFFFFFF));
             menu(ctx, "World", null, "63_menu_bialy");

@@ -125,6 +125,7 @@ public final class CustomNametag {
                 if (mc.options.getPerspective().isFirstPerson()) continue;
                 d = mine();
             } else {
+                if (NickHider.hideLabel(p)) continue;   // Nick Hider: bez nicków innych graczy
                 d = KosaNet.tagOf(p.getUuid());
             }
             if (d == null || p.isInvisible()) continue;
