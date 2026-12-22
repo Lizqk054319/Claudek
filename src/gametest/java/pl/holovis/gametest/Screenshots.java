@@ -333,11 +333,13 @@ public class Screenshots implements FabricClientGameTest {
                 int tt = ty;
                 ctx.runOnClient(mc -> {
                     HoloConfig c = HoloConfig.get(); c.hitBubbles = true; c.hbType = tt == 4 ? 4 : tt; c.hbAmount = 0.7f; c.hbRandom = tt == 4;
+                    net.minecraft.entity.mob.HuskEntity near = null;   // najbliższy husk (nie stare moby z wcześniejszych scen)
                     for (net.minecraft.entity.Entity e : mc.world.getEntities())
-                        if (e instanceof net.minecraft.entity.mob.ZombieEntity z) { pl.holovis.PvpHits.demoHit(z, 3, false); break; }
+                        if (e instanceof net.minecraft.entity.mob.HuskEntity h && (near == null || h.squaredDistanceTo(mc.player) < near.squaredDistanceTo(mc.player))) near = h;
+                    if (near != null) pl.holovis.PvpHits.demoHit(near, 3, false);
                 });
                 ctx.waitTicks(3);
-                ctx.runOnClient(mc -> System.out.println("[kosatest] Hit Bubbles: " + pl.holovis.HitBubbles.count() + " cząsteczek | " + pl.holovis.HitBubbles.debug));
+                ctx.runOnClient(mc -> System.out.println("[kosatest] Hit Bubbles: " + pl.holovis.HitBubbles.count() + " cząsteczek"));
                 ctx.takeScreenshot("70_hit_bubbles_" + pl.holovis.HitBubbles.TYPES[tt == 4 ? 4 : tt]);
                 ctx.waitTicks(30);
             }
