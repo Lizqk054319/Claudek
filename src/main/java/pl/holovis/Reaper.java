@@ -53,18 +53,52 @@ public final class Reaper {
         return (r << 16) | (g << 8) | b;
     }
 
-    /** Ścięty stożek (szata, kaptur) wokół osi Y przesuniętej o (ox, oz). */
-    private static void frustum(VertexConsumer vc, Matrix4f m, float ox, float oz, float y0, float r0, float y1, float r1,
-                                int rgb, float a, int seg, float ragged) {
+    private static final int ROBE_TOP = 0x221B2E, ROBE_BOTTOM = 0x0B0910, BONE = 0xD8D0BE, WOOD = 0x2E2017, STEEL_DARK = 0x5E6370,
+            STEEL_LIGHT = 0xE4E9F3;
+
+    /**
+     * Szata: ścięty stożek z gradientem (ciemniej przy ziemi), cieniowaniem od strony światła
+     * i poszarpanym, falującym dołem. (ox, oz) przesuwa oś, flutter = siła falowania.
+     */
+    private static void robe(VertexConsumer vc, Matrix4f m, float ox, float oz, float y0, float r0, float y1, float r1,
+                             int cBottom, int cTop, float a, int seg, float ragged, float flutter, float el) {
         for (int i = 0; i < seg; i++) {
             double a1 = i * Math.PI * 2 / seg, a2 = (i + 1) * Math.PI * 2 / seg;
             float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1), c2 = (float) Math.cos(a2), s2 = (float) Math.sin(a2);
-            float k = 0.55f + 0.45f * Math.max(0f, (float) (Math.cos((a1 + a2) / 2 - 0.7)));
-            float h1 = ragged * ((i * 37) % 5) / 5f, h2 = ragged * (((i + 1) * 37) % 5) / 5f;
-            WorldFx.quad2(vc, m, WorldFx.argb(shade(rgb, k), a),
-                    ox + c1 * r0, y0 + h1, oz + s1 * r0, ox + c2 * r0, y0 + h2, oz + s2 * r0,
-                    ox + c2 * r1, y1, oz + s2 * r1, ox + c1 * r1, y1, oz + s1 * r1);
+            float k = 0.5f + 0.5f * Math.max(0f, (float) Math.cos((a1 + a2) / 2 - 0.6));
+            float h1 = hem(i, seg, ragged, flutter, el), h2 = hem(i + 1, seg, ragged, flutter, el);
+            float w1 = 1f + flutter * 0.5f * (float) Math.sin(el * 4.2 + i * 0.9);
+            float w2 = 1f + flutter * 0.5f * (float) Math.sin(el * 4.2 + (i + 1) * 0.9);
+            int cb = WorldFx.argb(shade(cBottom, k), a), ct = WorldFx.argb(shade(cTop, k), a);
+            // dwie strony z kolorami w wierzchołkach (gradient wysokości)
+            WorldFx.vtx(vc, m, ox + c1 * r0 * w1, y0 + h1, oz + s1 * r0 * w1, cb, 0.5f, 0.5f);
+            WorldFx.vtx(vc, m, ox + c2 * r0 * w2, y0 + h2, oz + s2 * r0 * w2, cb, 0.5f, 0.5f);
+            WorldFx.vtx(vc, m, ox + c2 * r1, y1, oz + s2 * r1, ct, 0.5f, 0.5f);
+            WorldFx.vtx(vc, m, ox + c1 * r1, y1, oz + s1 * r1, ct, 0.5f, 0.5f);
+            WorldFx.vtx(vc, m, ox + c1 * r1, y1, oz + s1 * r1, ct, 0.5f, 0.5f);
+            WorldFx.vtx(vc, m, ox + c2 * r1, y1, oz + s2 * r1, ct, 0.5f, 0.5f);
+            WorldFx.vtx(vc, m, ox + c2 * r0 * w2, y0 + h2, oz + s2 * r0 * w2, cb, 0.5f, 0.5f);
+            WorldFx.vtx(vc, m, ox + c1 * r0 * w1, y0 + h1, oz + s1 * r0 * w1, cb, 0.5f, 0.5f);
         }
+    }
+
+    /** Wysokość dolnej krawędzi szaty: postrzępienie (stałe) + falowanie w czasie. */
+    private static float hem(int i, int seg, float ragged, float flutter, float el) {
+        int j = i % seg;
+        float tear = ragged * (((j * 37 + 11) % 7) / 7f) * (j % 2 == 0 ? 1f : 0.35f);
+        return tear + flutter * 0.06f * (float) Math.sin(el * 5.0 + j * 1.3);
+    }
+
+    /** Prostopadłościan (kości dłoni, okucie). */
+    private static void box(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz, float hx, float hy, float hz, int rgb, float a) {
+        int top = WorldFx.argb(shade(rgb, 1.0f), a), side = WorldFx.argb(shade(rgb, 0.8f), a), bot = WorldFx.argb(shade(rgb, 0.6f), a);
+        float x0 = cx - hx, x1 = cx + hx, y0 = cy - hy, y1 = cy + hy, z0 = cz - hz, z1 = cz + hz;
+        WorldFx.quad2(vc, m, top, x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1);
+        WorldFx.quad2(vc, m, bot, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
+        WorldFx.quad2(vc, m, side, x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0);
+        WorldFx.quad2(vc, m, side, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
+        WorldFx.quad2(vc, m, side, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
+        WorldFx.quad2(vc, m, side, x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0);
     }
 
     /** Pręt między dwoma punktami w płaszczyźnie XY (dwie skrzyżowane wstęgi). */
@@ -88,76 +122,109 @@ public final class Reaper {
         return 50f;
     }
 
+    private static final float PX = 0.36f, PY = 1.12f;   // dłoń trzymająca kosę
+
+    /** Czubek ostrza w układzie lokalnym {x, y} (do poświaty). */
+    public static float[] bladeTip(float el) {
+        float ang = (float) Math.toRadians(angle(el));
+        float dx = (float) Math.sin(ang), dy = (float) Math.cos(ang);
+        float tx = PX + dx * 1.5f, ty = PY + dy * 1.5f;
+        return new float[]{tx + dy * 1.0f - dx * 0.4f, ty - dx * 1.0f - dy * 0.4f};
+    }
+
     public static void draw(MatrixStack ms, VertexConsumerProvider vcp, float el, float alpha, int glow) {
         Matrix4f m = ms.peek().getPositionMatrix();
         VertexConsumer vc = vcp.getBuffer(WorldFx.flat());
-        int robe = 0x17131F;
 
-        // poświata pod stopami
-        WorldFx.flatRing(vc, m, 0f, 0.75f, 0.03f, WorldFx.argb(glow, 0.35f * alpha), WorldFx.argb(glow, 0f), 24);
-        // szata, ramiona, kaptur
-        frustum(vc, m, 0f, 0f, 0.0f, 0.46f, 1.45f, 0.22f, robe, alpha, 12, 0.10f);
-        frustum(vc, m, 0f, 0f, 1.40f, 0.23f, 1.60f, 0.27f, robe, alpha, 12, 0f);
-        frustum(vc, m, -0.04f, 0f, 1.58f, 0.27f, 2.08f, 0.04f, shade(robe, 1.15f), alpha, 12, 0f);
-        // ciemna twarz i świecące oczy (z przodu, +X)
-        WorldFx.quad2(vc, m, WorldFx.argb(0x000000, alpha), 0.235f, 1.62f, -0.13f, 0.235f, 1.62f, 0.13f, 0.20f, 1.90f, 0.10f, 0.20f, 1.90f, -0.10f);
+        // cień i poświata pod stopami
+        WorldFx.flatRing(vc, m, 0f, 0.9f, 0.02f, WorldFx.argb(0x000000, 0.45f * alpha), WorldFx.argb(0x000000, 0f), 28);
+        WorldFx.flatRing(vc, m, 0.2f, 1.0f, 0.03f, WorldFx.argb(glow, 0.0f), WorldFx.argb(glow, 0.22f * alpha), 28);
+
+        // szata (dwie warstwy: spodnia ciemniejsza, wierzchnia z poszarpanym dołem), ramiona, kaptur
+        robe(vc, m, 0f, 0f, -0.04f, 0.44f, 1.30f, 0.23f, 0x050407, 0x140F1A, alpha, 24, 0.0f, 0.4f, el);
+        robe(vc, m, 0f, 0f, 0.0f, 0.52f, 1.45f, 0.23f, ROBE_BOTTOM, ROBE_TOP, alpha, 24, 0.16f, 1f, el);
+        robe(vc, m, 0f, 0f, 1.38f, 0.25f, 1.62f, 0.30f, ROBE_TOP, shade(ROBE_TOP, 1.15f), alpha, 20, 0f, 0f, el);
+        robe(vc, m, -0.05f, 0f, 1.58f, 0.30f, 1.95f, 0.18f, shade(ROBE_TOP, 1.1f), shade(ROBE_TOP, 1.2f), alpha, 20, 0f, 0f, el);
+        robe(vc, m, -0.10f, 0f, 1.94f, 0.18f, 2.16f, 0.02f, shade(ROBE_TOP, 1.2f), shade(ROBE_TOP, 1.05f), alpha, 20, 0f, 0f, el);
+        // otwór kaptura: głęboka czerń (oczy świecą w nim - poświata w KillEffects)
+        WorldFx.quad2(vc, m, WorldFx.argb(0x000000, alpha), 0.265f, 1.60f, -0.15f, 0.265f, 1.60f, 0.15f, 0.215f, 1.93f, 0.11f, 0.215f, 1.93f, -0.11f);
         for (int s = -1; s <= 1; s += 2) {
             float z = s * 0.065f;
-            WorldFx.quad2(vc, m, WorldFx.argb(glow, 0.35f * alpha), 0.25f, 1.70f, z - 0.05f, 0.25f, 1.70f, z + 0.05f, 0.25f, 1.80f, z + 0.05f, 0.25f, 1.80f, z - 0.05f);
-            WorldFx.quad2(vc, m, WorldFx.argb(Gfx.mix(glow, 0xFFFFFF, 0.5f), alpha), 0.255f, 1.73f, z - 0.022f, 0.255f, 1.73f, z + 0.022f, 0.255f, 1.77f, z + 0.022f, 0.255f, 1.77f, z - 0.022f);
+            WorldFx.quad2(vc, m, WorldFx.argb(Gfx.mix(glow, 0xFFFFFF, 0.55f), alpha),
+                    0.27f, 1.735f, z - 0.024f, 0.27f, 1.735f, z + 0.024f, 0.27f, 1.775f, z + 0.024f, 0.27f, 1.775f, z - 0.024f);
         }
 
         // kosa: obrót wokół dłoni
         float ang = (float) Math.toRadians(angle(el));
-        float px = 0.36f, py = 1.12f;
         float dx = (float) Math.sin(ang), dy = (float) Math.cos(ang);
-        // ręce do trzonka
+        // rękawy do trzonka i kościste dłonie
         for (int s = -1; s <= 1; s += 2) {
             ms.push();
-            ms.translate(0f, 0f, s * 0.13f);
+            ms.translate(0f, 0f, s * 0.14f);
             Matrix4f ma = ms.peek().getPositionMatrix();
-            rod(vc, ma, 0.05f, 1.42f, px + dx * 0.1f * s, py + dy * 0.1f * s, 0.06f, WorldFx.argb(robe, alpha));
+            float hx = PX + dx * 0.12f * s, hy = PY + dy * 0.12f * s;
+            rod(vc, ma, 0.04f, 1.44f, hx - 0.05f, hy, 0.075f, WorldFx.argb(ROBE_TOP, alpha));
+            box(vc, ma, hx, hy, 0f, 0.045f, 0.05f, 0.04f, BONE, alpha);
             ms.pop();
         }
-        float bx = px - dx * 0.65f, by = py - dy * 0.65f, tx = px + dx * 1.45f, ty = py + dy * 1.45f;
-        rod(vc, m, bx, by, tx, ty, 0.035f, WorldFx.argb(0x3A2A1E, alpha));
-        // ostrze: łuk od czubka trzonka do przodu i w dół
-        float nx = dy, ny = -dx;   // prostopadle do trzonka, w stronę ofiary
-        int segs = 10;
+        float bx = PX - dx * 0.75f, by = PY - dy * 0.75f, tx = PX + dx * 1.5f, ty = PY + dy * 1.5f;
+        rod(vc, m, bx, by, tx, ty, 0.034f, WorldFx.argb(WOOD, alpha));
+        rod(vc, m, bx + dy * 0.012f, by - dx * 0.012f, tx + dy * 0.012f, ty - dx * 0.012f, 0.01f, WorldFx.argb(shade(WOOD, 1.6f), alpha));
+        // metalowe okucie przy ostrzu i na dole trzonka
+        box(vc, m, tx - dx * 0.06f, ty - dy * 0.06f, 0f, 0.05f, 0.05f, 0.05f, STEEL_DARK, alpha);
+        box(vc, m, bx + dx * 0.03f, by + dy * 0.03f, 0f, 0.042f, 0.042f, 0.042f, STEEL_DARK, alpha);
+
+        // ostrze: łuk od czubka trzonka do przodu i w dół; grzbiet ciemny, krawędź jasna
+        float nx = dy, ny = -dx;
+        int segs = 14;
         float[] ex = new float[segs + 1], ey = new float[segs + 1], ix = new float[segs + 1], iy = new float[segs + 1];
         for (int i = 0; i <= segs; i++) {
-            float s = i / (float) segs;
-            float cx = tx + nx * 0.95f * s - dx * 0.38f * s * s;
-            float cy = ty + ny * 0.95f * s - dy * 0.38f * s * s;
-            float w = 0.15f * (1f - s) + 0.008f;
+            float sN = i / (float) segs;
+            float cx = tx + nx * 1.0f * sN - dx * 0.4f * sN * sN;
+            float cy = ty + ny * 1.0f * sN - dy * 0.4f * sN * sN;
+            float w = 0.17f * (1f - sN * sN) + 0.006f;
             ex[i] = cx; ey[i] = cy;
             ix[i] = cx - dx * w; iy[i] = cy - dy * w;
         }
         for (int i = 0; i < segs; i++) {
-            float k = 0.75f + 0.25f * (float) Math.sin(i * 0.9 + el * 6.0);
-            WorldFx.quad2(vc, m, WorldFx.argb(shade(0xC9CEDB, k), alpha),
-                    ex[i], ey[i], 0.012f, ex[i + 1], ey[i + 1], 0.012f, ix[i + 1], iy[i + 1], 0.012f, ix[i], iy[i], 0.012f);
-            WorldFx.quad2(vc, m, WorldFx.argb(shade(0xA9AEBB, k), alpha),
-                    ex[i], ey[i], -0.012f, ex[i + 1], ey[i + 1], -0.012f, ix[i + 1], iy[i + 1], -0.012f, ix[i], iy[i], -0.012f);
-            // świecąca krawędź
-            WorldFx.quad2(vc, m, WorldFx.argb(glow, 0.55f * alpha),
-                    ex[i], ey[i], 0.02f, ex[i + 1], ey[i + 1], 0.02f, ex[i + 1] + dx * 0.05f, ey[i + 1] + dy * 0.05f, 0.02f, ex[i] + dx * 0.05f, ey[i] + dy * 0.05f, 0.02f);
+            float sh = 0.85f + 0.15f * (float) Math.sin(i * 0.8 + el * 5.0);
+            int edge = WorldFx.argb(shade(STEEL_LIGHT, sh), alpha), spine = WorldFx.argb(shade(STEEL_DARK, sh), alpha);
+            for (int side = -1; side <= 1; side += 2) {
+                float zz = side * 0.011f;
+                WorldFx.vtx(vc, m, ex[i], ey[i], zz, edge, 0.5f, 0.5f);
+                WorldFx.vtx(vc, m, ex[i + 1], ey[i + 1], zz, edge, 0.5f, 0.5f);
+                WorldFx.vtx(vc, m, ix[i + 1], iy[i + 1], zz, spine, 0.5f, 0.5f);
+                WorldFx.vtx(vc, m, ix[i], iy[i], zz, spine, 0.5f, 0.5f);
+                WorldFx.vtx(vc, m, ix[i], iy[i], zz, spine, 0.5f, 0.5f);
+                WorldFx.vtx(vc, m, ix[i + 1], iy[i + 1], zz, spine, 0.5f, 0.5f);
+                WorldFx.vtx(vc, m, ex[i + 1], ey[i + 1], zz, edge, 0.5f, 0.5f);
+                WorldFx.vtx(vc, m, ex[i], ey[i], zz, edge, 0.5f, 0.5f);
+            }
         }
 
-        // smuga zamachu
-        if (el > 0.58f && el < 1.05f) {
-            float ta = el < 0.76f ? 1f : 1f - (el - 0.76f) / 0.29f;
+        // świecąca krawędź ostrza i łuk cięcia (addytywnie)
+        org.joml.Vector3f camL = WorldFx.cameraLocal(m);
+        float cxv = -camL.x, cyv = -camL.y, czv = -camL.z;
+        float swing = el > 0.58f && el < 0.85f ? 1f : 0f;
+        for (int i = 0; i < segs; i++) {
+            float k = (1f - i / (float) segs);
+            KillEffects.beam(vcp, m, ex[i], ey[i], 0.02f, ex[i + 1], ey[i + 1], 0.02f, 0.05f + 0.05f * swing,
+                    KillEffects.add(glow, (0.35f + 0.5f * swing) * alpha * (0.5f + 0.5f * k)), cxv, cyv, czv);
+        }
+        if (el > 0.58f && el < 1.1f) {
+            float ta = el < 0.76f ? 1f : 1f - (el - 0.76f) / 0.34f;
             float a0 = (float) Math.toRadians(-75f), a1 = ang;
-            int n = 16;
-            for (int i = 0; i < n; i++) {
-                float u0 = a0 + (a1 - a0) * i / n, u1 = a0 + (a1 - a0) * (i + 1) / n;
-                float f0 = i / (float) n;
-                float r0 = 1.45f, r1 = 2.30f;
-                WorldFx.quad2(vc, m, WorldFx.argb(glow, 0.45f * ta * f0 * alpha),
-                        px + (float) Math.sin(u0) * r0, py + (float) Math.cos(u0) * r0, 0f,
-                        px + (float) Math.sin(u1) * r0, py + (float) Math.cos(u1) * r0, 0f,
-                        px + (float) Math.sin(u1) * r1, py + (float) Math.cos(u1) * r1, 0f,
-                        px + (float) Math.sin(u0) * r1, py + (float) Math.cos(u0) * r1, 0f);
+            int n = 22;
+            for (int ring = 0; ring < 3; ring++) {
+                float rr = 1.75f + ring * 0.28f;
+                float wdt = ring == 1 ? 0.22f : 0.09f;
+                for (int i = 0; i < n; i++) {
+                    float u0 = a0 + (a1 - a0) * i / n, u1 = a0 + (a1 - a0) * (i + 1) / n;
+                    float f0 = (i + 1) / (float) n;
+                    KillEffects.beam(vcp, m, PX + (float) Math.sin(u0) * rr, PY + (float) Math.cos(u0) * rr, 0f,
+                            PX + (float) Math.sin(u1) * rr, PY + (float) Math.cos(u1) * rr, 0f, wdt,
+                            KillEffects.add(ring == 1 ? Gfx.mix(glow, 0xFFFFFF, 0.4f) : glow, 0.75f * ta * f0 * f0 * alpha), cxv, cyv, czv);
+                }
             }
         }
     }

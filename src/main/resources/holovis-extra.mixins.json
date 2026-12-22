@@ -13,6 +13,8 @@
     "PlayerListHudMixin",
     "PlayerDisplayNameMixin",
     "EntityDisplayNameMixin",
-    "CrosshairMixin"
+    "CrosshairMixin",
+    "DimensionEffectsMixin",
+    "EntityAnimationMixin"
   ]
 }

@@ -69,7 +69,20 @@ public final class GhostBot {
         home = pos;
         deadTicks = 0;
         dying = false;
-        p.sendMessage(Chat.msg(NAME + " pojawił się (widzisz go tylko Ty). Bij go; /kosa ghost remove usuwa."), false);
+        p.sendMessage(Chat.msg("Duch ", NAME, " pojawił się 3 bloki przed tobą."), false);
+        p.sendMessage(Chat.hint("Widzisz go tylko ty - bij go, żeby sprawdzić efekty trafień i zabójstwa.  ")
+                .append(Chat.button("Usuń", "/kosa ghost remove", "Usuwa ducha", 0xFF7A8A))
+                .append(Chat.part(" ", Chat.MUTED))
+                .append(Chat.button("Nowy", "/kosa ghost", "Stawia ducha ponownie przed tobą", Chat.OK)), false);
+    }
+
+    /** Usuwa ducha i potwierdza to na czacie (komenda /kosa ghost remove). */
+    public static void removeCommand(MinecraftClient mc) {
+        boolean had = bot != null;
+        remove(mc);
+        if (mc.player != null)
+            mc.player.sendMessage(had ? Chat.msg("Duch ", NAME, " zniknął.")
+                    : Chat.msg("Nie ma ducha do usunięcia. ").append(Chat.button("Postaw", "/kosa ghost", "Stawia ducha przed tobą", Chat.OK)), false);
     }
 
     public static void remove(MinecraftClient mc) {
@@ -103,7 +116,8 @@ public final class GhostBot {
         bot.hurtTime = 10;
         bot.maxHurtTime = 10;
 
-        DamageNumbers.show(bot, dmg);
+        DamageNumbers.show(bot, dmg, crit);
+        PvpHits.localHit(bot);   // Hit Marker, Combo, Hit Particles, Hit Bubbles - jak przy prawdziwym trafieniu
         HitColor.flash(bot);
 
         SoundEvent ev = Registries.SOUND_EVENT.get(Identifier.of("minecraft", "entity.player.hurt"));
@@ -113,6 +127,7 @@ public final class GhostBot {
             dying = true;
             if (cfg.killSound.enabled) HoloSounds.play(cfg.killSound);
             KillEffects.spawn(bot.getPos(), bot.getYaw(), bot.getSkinTextures().texture());
+            PvpHits.onKill();
         }
     }
 
@@ -126,7 +141,12 @@ public final class GhostBot {
 
         if (dying) {
             deadTicks++;
-            if (deadTicks > 22) remove(mc);
+            if (deadTicks > 22) {
+                remove(mc);
+                if (mc.player != null)
+                    mc.player.sendMessage(Chat.msg("Pokonałeś ducha ", NAME, ".  ")
+                            .append(Chat.button("Jeszcze raz", "/kosa ghost", "Stawia ducha ponownie przed tobą", Chat.OK)), false);
+            }
         }
     }
 

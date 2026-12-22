@@ -22,11 +22,11 @@ public final class DamageNumbers {
     private DamageNumbers() {}
 
     private static final class Pending {
-        final LivingEntity e; final float hp; int age;
-        Pending(LivingEntity e, float hp) { this.e = e; this.hp = hp; }
+        final LivingEntity e; final float hp; int age; boolean crit;
+        Pending(LivingEntity e, float hp, boolean crit) { this.e = e; this.hp = hp; this.crit = crit; }
     }
 
-    private record Num(Vec3d pos, float dmg, long start) {}
+    private record Num(Vec3d pos, float dmg, long start, boolean crit) {}
 
     private static final List<Pending> PENDING = new ArrayList<>();
     private static final List<Num> NUMS = new ArrayList<>();
@@ -36,18 +36,36 @@ public final class DamageNumbers {
     public static void onAttack(LivingEntity e) {
         if (!HoloConfig.get().dmgNumbers) return;
         PENDING.removeIf(p -> p.e == e);
-        PENDING.add(new Pending(e, e.getHealth()));
+        PENDING.add(new Pending(e, e.getHealth(), predictCrit(e)));
+    }
+
+    /**
+     * Serwer potwierdził krytyka (animacja CRIT dla trafionego celu) - wołane z ClientPlayNetworkHandlerMixin.
+     * To pewniejsze niż przewidywanie, bo decyduje serwer.
+     */
+    public static void markCrit(int entityId) {
+        for (Pending p : PENDING) if (p.e.getId() == entityId) p.crit = true;
+    }
+
+    /** Warunki krytyka jak w grze (zapas, gdy serwer nie wyśle animacji). */
+    private static boolean predictCrit(LivingEntity target) {
+        var pl = MinecraftClient.getInstance().player;
+        if (pl == null) return false;
+        return pl.getAttackCooldownProgress(0.5f) > 0.9f && pl.fallDistance > 0f && !pl.isOnGround() && !pl.isClimbing()
+                && !pl.isTouchingWater() && !pl.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.BLINDNESS)
+                && !pl.hasVehicle() && !pl.isSprinting();
     }
 
     /** Natychmiastowa liczba (np. dla TestBota). */
-    public static void show(LivingEntity e, float dmg) {
+    public static void show(LivingEntity e, float dmg, boolean crit) {
         if (!HoloConfig.get().dmgNumbers || dmg <= 0f) return;
-        spawn(e, dmg);
+        spawn(e, dmg, crit);
     }
 
-    private static void spawn(LivingEntity e, float dmg) {
+    private static void spawn(LivingEntity e, float dmg, boolean crit) {
+        if (HoloConfig.get().dmgOnlyCrit && !crit) return;
         Vec3d p = e.getPos().add((RND.nextDouble() - 0.5) * 0.6, e.getHeight() + 0.25, (RND.nextDouble() - 0.5) * 0.6);
-        NUMS.add(new Num(p, dmg, Util.getMeasuringTimeMs()));
+        NUMS.add(new Num(p, dmg, Util.getMeasuringTimeMs(), crit));
         if (NUMS.size() > 40) NUMS.remove(0);
     }
 
@@ -58,7 +76,7 @@ public final class DamageNumbers {
             Pending p = it.next();
             p.age++;
             float hp = p.e.getHealth();
-            if (hp < p.hp - 0.05f) { spawn(p.e, p.hp - hp); it.remove(); }
+            if (hp < p.hp - 0.05f) { spawn(p.e, p.hp - hp, p.crit); it.remove(); }
             else if (p.age > 8 || p.e.isRemoved()) it.remove();
         }
     }
@@ -86,14 +104,15 @@ public final class DamageNumbers {
         float rx = (float) -Math.cos(yaw), rz = (float) -Math.sin(yaw);
         float ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
 
-        int rgb = cfg.dmgColor.rgb();
+        int rgbNormal = cfg.dmgColor.rgb(), rgbCrit = cfg.dmgCritColorOn ? cfg.dmgCritColor.rgb() : rgbNormal;
         Iterator<Num> it = NUMS.iterator();
         while (it.hasNext()) {
             Num n = it.next();
             float age = (now - n.start()) / 1100f;
             if (age >= 1f) { it.remove(); continue; }
             float pop = 1f + 0.5f * Math.max(0f, 1f - age / 0.15f);
-            float s = 0.025f * cfg.dmgSize * pop;
+            float s = 0.025f * cfg.dmgSize * pop * (n.crit() ? 1.3f : 1f);
+            int rgb = n.crit() ? rgbCrit : rgbNormal;
             int alpha = (int) (255 * (age < 0.6f ? 1f : 1f - (age - 0.6f) / 0.4f));
             if (alpha < 12) continue;
             double px = n.pos().x - cam.x, py = n.pos().y - cam.y + age * 0.9, pz = n.pos().z - cam.z;

@@ -228,8 +228,55 @@ public class Screenshots implements FabricClientGameTest {
             srv.runCommand("kill @e[type=husk]");
             ctx.runOnClient(mc -> { HoloConfig c = HoloConfig.get(); c.hitMarker = false; c.combo = false; c.hitParticles = false; });
 
+            // ---- Kill Effect: piorun, duch, kosiarz (kilka chwil animacji) ----
+            srv.runCommand("time set 13500");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -90 -5");
+            ctx.waitTicks(20);
+            int[][] killShots = {{1, 2}, {1, 6}, {0, 18}, {0, 36}, {3, 10}, {3, 16}, {3, 30}};
+            for (int[] ks : killShots) {
+                int mode = ks[0], wait = ks[1];
+                ctx.runOnClient(mc -> { HoloConfig.get().killMode = mode; pl.holovis.KillEffects.spawnTest(); });
+                ctx.waitTicks(wait);
+                ctx.takeScreenshot("60_kill_" + (mode == 1 ? "piorun" : mode == 0 ? "duch" : "kosiarz") + "_" + wait);
+                ctx.waitTicks(Math.max(0, 70 - wait));
+            }
+
+            // ---- Custom Sky w nocy i o zachodzie (te same kolory o każdej porze) ----
+            ctx.runOnClient(mc -> { pl.holovis.SkyHelper.applyPreset(1); HoloConfig.get().skyEnabled = true; });
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~2 ~ -90 -20");
+            for (String[] tm : new String[][]{{"12500", "zachod"}, {"18000", "noc"}}) {
+                srv.runCommand("time set " + tm[0]);
+                ctx.waitTicks(20);
+                ctx.takeScreenshot("61_sky_" + tm[1]);
+            }
+            ctx.runOnClient(mc -> HoloConfig.get().skyEnabled = false);
+            srv.runCommand("time set 6000");
+
+            // ---- Duch (komenda) + Damage Numbers z krytykiem + czat ----
+            ctx.runOnClient(mc -> { HoloConfig c = HoloConfig.get(); c.dmgNumbers = true; c.killFx = false; });
+            ctx.runOnClient(mc -> pl.holovis.GhostBot.spawn(mc));
+            ctx.waitTicks(10);
+            ctx.runOnClient(mc -> {
+                for (net.minecraft.entity.Entity e : mc.world.getEntities())
+                    if (pl.holovis.GhostBot.isBot(e) && e instanceof net.minecraft.entity.LivingEntity le) {
+                        pl.holovis.DamageNumbers.show(le, 4f, false);
+                        pl.holovis.DamageNumbers.show(le, 7.5f, true);
+                    }
+            });
+            ctx.setScreen(() -> new net.minecraft.client.gui.screen.ChatScreen(""));
+            ctx.waitTicks(6);
+            ctx.takeScreenshot("62_duch_czat_dmg");
+            ctx.setScreen(() -> null);
+            ctx.runOnClient(mc -> pl.holovis.GhostBot.remove(mc));
+
+            // ---- menu z białym akcentem (kontrast przełączników) ----
+            ctx.runOnClient(mc -> HoloConfig.get().guiColor.set(0xFFFFFF));
+            menu(ctx, "World", null, "63_menu_bialy");
+            ctx.setScreen(() -> null);
+            ctx.runOnClient(mc -> HoloConfig.get().guiColor.set(0x8B5CF6));
+
             // ---- pomiary wydajności (wyniki w logu: [kosaperf]) ----
-            perfSuite(ctx, srv);
+            if (Boolean.getBoolean("kosa.perf")) perfSuite(ctx, srv);   // pomiary tylko na żądanie (-Dkosa.perf=true)
         }
     }
 

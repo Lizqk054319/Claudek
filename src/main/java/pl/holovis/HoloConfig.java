@@ -97,7 +97,7 @@ public class HoloConfig {
     public int skyPreset = 0;   // 0 = własny, reszta: SkyHelper.PRESETS
     public ColorSetting skyColor = new ColorSetting(0x8A2BE2);
     public ColorSetting skyColor2 = new ColorSetting(0xC890FF);   // horyzont
-    public boolean skyDaylight = true;
+    public boolean skyDaylight = false;   // true = Custom Sky ciemnieje w nocy (domyślnie: te same kolory o każdej porze)
     public boolean skyClouds = true;
 
     public boolean watermark = true;
@@ -164,10 +164,12 @@ public class HoloConfig {
 
     public boolean dmgNumbers = false;
     public float dmgSize = 1.0f;
-    public ColorSetting dmgColor = new ColorSetting(0xFF4D5E);
+    public ColorSetting dmgColor = new ColorSetting(0x5CFF7A);
+    public boolean dmgOnlyCrit = false, dmgCritColorOn = true;
+    public ColorSetting dmgCritColor = new ColorSetting(0xFF9A2E);
 
     /** Wersja wyglądu menu: starsze configi dostają nowy, ciemny styl "glass". */
-    public int uiVer = 3;
+    public int uiVer = 4;
 
     public boolean targetHud = true, targetHearts = true, targetArmor = true;
     public ColorSetting tgColor = new ColorSetting(0x00F0FF);
@@ -539,6 +541,11 @@ public class HoloConfig {
                         instance.guiBgAlpha = 0.94f;
                         instance.textColor = new ColorSetting(0xECEAF5);
                         instance.hologramFx = false;
+                    }
+                    // 2.1: Custom Sky domyślnie wygląda tak samo w dzień, o zachodzie i w nocy
+                    if (!o.has("uiVer") || o.get("uiVer").getAsInt() < 4) {
+                        instance.uiVer = 4;
+                        instance.skyDaylight = false;
                     }
                 }
             }

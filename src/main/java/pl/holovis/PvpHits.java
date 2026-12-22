@@ -91,6 +91,11 @@ public final class PvpHits {
         }
     }
 
+    /** Trafienie liczone lokalnie (duch TestBot - obrażenia liczy klient, serwer nic nie wie). */
+    public static void localHit(LivingEntity e) {
+        confirmed(MinecraftClient.getInstance(), e, System.currentTimeMillis());
+    }
+
     /** Pokaz (test zrzutów): trafienie w podany cel tak, jakby serwer je potwierdził; kill = znacznik zabójstwa. */
     public static void demoHit(LivingEntity e, int comboTo, boolean kill) {
         MinecraftClient mc = MinecraftClient.getInstance();

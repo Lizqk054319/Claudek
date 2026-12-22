@@ -2,10 +2,15 @@ package pl.holovis;
 
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.particle.ParticleEffect;
+import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.Registries;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.util.Identifier;
@@ -14,6 +19,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -24,17 +30,48 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * Kill Effect.
- * Duch: półprzezroczysty model gracza ze skina unosi się w górę (kolor = wybrany kolor ducha).
- * Piorun: uderza piorun w kolorze pioruna, a zabity gracz zostaje wystrzelony w górę.
+ * Kill Effect - efekt po zabiciu gracza (wyłącznie wizualny, tylko u ciebie).
+ * <ul>
+ *   <li>Duch: eteryczna postać ze skina z poświatą unosi się w górę wśród dusz, na końcu rozpada się w płomienie dusz.</li>
+ *   <li>Piorun: wyładowanie wstępne rośnie z nieba, potem główny błysk i 2 powtórne; świecące (addytywne) kanały
+ *       z rozgałęzieniami, błysk nieba, iskry, dym i fala uderzeniowa przy ziemi; zabity wylatuje w górę.</li>
+ *   <li>Kosiarz: wyłania się z dymu, zamach kosą ze świecącym łukiem cięcia; zabity odlatuje; kosiarz znika w dymie.</li>
+ * </ul>
+ * Świecące elementy rysujemy warstwą addytywną (jak Target Effect), cząsteczki to zwykłe cząsteczki gry (tylko u ciebie).
  */
 public final class KillEffects {
     private KillEffects() {}
 
-    private record Fx(Vec3d pos, float yaw, long start, int kind, float secs, int color, float height, long seed,
-                      Identifier skin, float speed) {}
+    private static final Identifier GLOW = Identifier.of("holovis", "textures/misc/glow.png");
+    private static final Identifier BEAM = Identifier.of("holovis", "textures/misc/beam.png");
+    private static final int LIGHT = 15728880, OVERLAY = 655360;
+
+    private static final class Fx {
+        final Vec3d pos; final float yaw; final long start; final int kind; final float secs; final int color;
+        final float height; final long seed; final Identifier skin; final float speed;
+        int fired;            // jednorazowe zdarzenia (cząsteczki, dźwięki) - bity
+        Fx(Vec3d pos, float yaw, long start, int kind, float secs, int color, float height, long seed, Identifier skin, float speed) {
+            this.pos = pos; this.yaw = yaw; this.start = start; this.kind = kind; this.secs = secs; this.color = color;
+            this.height = height; this.seed = seed; this.skin = skin; this.speed = speed;
+        }
+        float el(long now) { return (now - start) / 1000f; }
+        boolean once(int bit) { if ((fired & bit) != 0) return false; fired |= bit; return true; }
+    }
 
     private static final List<Fx> LIST = new ArrayList<>();
+    private static final Random RND = new Random();
+    private static float skyFlash;           // 0..1 błysk nieba (piorun) - rysowany na HUD
+    private static int skyFlashColor = 0xFFFFFF;
+
+    /** Nazwa wybranego efektu (do komunikatów). */
+    public static String currentName() {
+        return switch (HoloConfig.get().killMode) {
+            case 0 -> "Duch";
+            case 1 -> "Piorun";
+            case 2 -> "Duch + Piorun";
+            default -> "Kosiarz";
+        };
+    }
 
     /** Wywołanie po zabiciu (sprawdza, czy efekt jest włączony). */
     public static void spawn(Vec3d pos, float yaw, Identifier skin) {
@@ -46,26 +83,33 @@ public final class KillEffects {
         HoloConfig c = HoloConfig.get();
         Identifier sk = skin == null ? WorldFx.STEVE : skin;
         long now = Util.getMeasuringTimeMs();
-        // tryb: 0 = tylko duch, 1 = tylko piorun, 2 = oba
+        long seed = now ^ RND.nextLong();
+        // tryb: 0 = tylko duch, 1 = tylko piorun, 2 = oba, 3 = kosiarz
         if (c.killMode == 0 || c.killMode == 2)
-            LIST.add(new Fx(pos, yaw, now, 0, Math.max(0.5f, c.killGhostSecs), c.killGhostColor.rgb(), 0f, now, sk, 1f));
+            LIST.add(new Fx(pos, yaw, now, 0, Math.max(0.8f, c.killGhostSecs), c.killGhostColor.rgb(), 0f, seed, sk, 1f));
         if (c.killMode == 3) {
             // Kosiarz: kierunek "w lewo" patrząc z kamery
             float camYaw = MinecraftClient.getInstance().gameRenderer.getCamera().getYaw();
             float spd = Math.max(0.15f, c.killLaunchSpeed);
-            LIST.add(new Fx(pos, camYaw, now, 2, 2.9f, c.killGhostColor.rgb(), 0f, now, sk, spd));
+            LIST.add(new Fx(pos, camYaw, now, 2, 3.0f, c.killGhostColor.rgb(), 0f, seed, sk, spd));
             Reaper.sounds(now);
         }
         if (c.killMode == 1 || c.killMode == 2) {
             float spd = Math.max(0.15f, c.killLaunchSpeed);
-            float secs = Math.max(2.0f, 0.12f + 1.55f / spd + 0.3f);
-            LIST.add(new Fx(pos, yaw, now, 1, secs, c.killBoltColor.rgb(), Math.max(1f, c.killBoltHeight), now, sk, spd));
-            SoundEvent ev = Registries.SOUND_EVENT.get(Identifier.of("minecraft", "entity.lightning_bolt.thunder"));
-            if (ev != null) MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.master(ev, 0.8f, 1f));
+            float secs = Math.max(2.2f, 0.2f + 1.55f / spd + 0.3f);
+            LIST.add(new Fx(pos, yaw, now, 1, secs, c.killBoltColor.rgb(), Math.max(1f, c.killBoltHeight), seed, sk, spd));
+            sound("entity.lightning_bolt.thunder", 1f, 0.8f);
+            sound("entity.lightning_bolt.impact", 1f, 0.9f);
         }
+        if (LIST.size() > 12) LIST.remove(0);
     }
 
-    /** Przycisk "Test" w menu: efekt 3 bloki przed graczem, nawet gdy moduł jest wyłączony. */
+    private static void sound(String id, float pitch, float vol) {
+        SoundEvent ev = Registries.SOUND_EVENT.get(Identifier.of("minecraft", id));
+        if (ev != null) MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.master(ev, pitch, vol));
+    }
+
+    /** Przycisk "Test" w menu / komenda /kosa killtest: efekt 3 bloki przed graczem, nawet gdy moduł jest wyłączony. */
     public static void spawnTest() {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null) return;
@@ -75,35 +119,182 @@ public final class KillEffects {
         add(mc.player.getPos().add(flat.multiply(3.0)), mc.player.getYaw() + 180f, mc.player.getSkinTextures().texture());
     }
 
-    // ------------------------------------------------------------------
+    // ====================================================================== cząsteczki (tick klienta)
+    private static void particle(ClientWorld w, ParticleEffect p, double x, double y, double z, double vx, double vy, double vz) {
+        w.addParticle(p, x, y, z, vx, vy, vz);
+    }
+
+    private static double r(double s) { return (RND.nextDouble() - 0.5) * 2 * s; }
+
+    /** Cząsteczki efektów (wołane co tick klienta). */
+    public static void tick(MinecraftClient mc) {
+        if (LIST.isEmpty() || mc.world == null) return;
+        ClientWorld w = mc.world;
+        long now = Util.getMeasuringTimeMs();
+        for (Fx f : LIST) {
+            float el = f.el(now);
+            double x = f.pos.x, y = f.pos.y, z = f.pos.z;
+            switch (f.kind) {
+                case 0 -> {   // duch
+                    float t = el / f.secs;
+                    if (f.once(1)) for (int i = 0; i < 18; i++) {
+                        double a = i / 18.0 * Math.PI * 2;
+                        particle(w, ParticleTypes.SOUL, x + Math.cos(a) * 0.7, y + 0.1, z + Math.sin(a) * 0.7, 0, 0.04, 0);
+                    }
+                    if (t < 0.85f) {
+                        float bodyY = (float) (y + ghostRise(f, t) + 1.0);
+                        for (int i = 0; i < 2; i++)
+                            particle(w, ParticleTypes.SOUL, x + r(0.55), bodyY + r(0.8), z + r(0.55), 0, 0.03 + RND.nextDouble() * 0.03, 0);
+                        if (RND.nextFloat() < 0.35f)
+                            particle(w, ParticleTypes.END_ROD, x + r(0.6), bodyY + r(0.9), z + r(0.6), r(0.01), 0.02, r(0.01));
+                    } else if (f.once(2)) {
+                        float bodyY = (float) (y + ghostRise(f, 0.85f) + 1.0);
+                        for (int i = 0; i < 26; i++)
+                            particle(w, ParticleTypes.SOUL_FIRE_FLAME, x + r(0.3), bodyY + r(0.6), z + r(0.3), r(0.12), r(0.1) + 0.03, r(0.12));
+                        for (int i = 0; i < 8; i++)
+                            particle(w, ParticleTypes.SCULK_SOUL, x + r(0.3), bodyY + r(0.5), z + r(0.3), r(0.05), 0.05, r(0.05));
+                    }
+                }
+                case 1 -> {   // piorun
+                    if (el > 0.07f && f.once(1)) {          // główny błysk
+                        for (int i = 0; i < 46; i++)
+                            particle(w, ParticleTypes.ELECTRIC_SPARK, x + r(0.4), y + 0.15, z + r(0.4), r(0.45), 0.15 + RND.nextDouble() * 0.45, r(0.45));
+                        for (int i = 0; i < 10; i++)
+                            particle(w, ParticleTypes.LARGE_SMOKE, x + r(0.8), y + 0.2, z + r(0.8), r(0.03), 0.04 + RND.nextDouble() * 0.04, r(0.03));
+                        for (int i = 0; i < 12; i++)
+                            particle(w, ParticleTypes.END_ROD, x + r(0.3), y + 0.3, z + r(0.3), r(0.12), 0.18 + RND.nextDouble() * 0.2, r(0.12));
+                    }
+                    if (el > 0.22f && f.once(2)) for (int i = 0; i < 16; i++)
+                        particle(w, ParticleTypes.ELECTRIC_SPARK, x + r(0.3), y + 0.2, z + r(0.3), r(0.35), 0.2 + RND.nextDouble() * 0.3, r(0.35));
+                    if (el > 0.36f && f.once(4)) for (int i = 0; i < 10; i++)
+                        particle(w, ParticleTypes.ELECTRIC_SPARK, x + r(0.3), y + 0.2, z + r(0.3), r(0.3), 0.15 + RND.nextDouble() * 0.25, r(0.3));
+                    // ślad za wystrzelonym graczem
+                    float lt = MathHelper.clamp((el - 0.12f) / (1.55f / f.speed), 0f, 1f);
+                    if (lt > 0f && lt < 0.9f) {
+                        float ease = 1f - (1f - lt) * (1f - lt);
+                        double py = y + f.height * ease + 0.9;
+                        particle(w, ParticleTypes.SOUL_FIRE_FLAME, x + r(0.25), py + r(0.4), z + r(0.25), 0, -0.02, 0);
+                        if (RND.nextFloat() < 0.5f) particle(w, ParticleTypes.ELECTRIC_SPARK, x + r(0.3), py + r(0.5), z + r(0.3), r(0.05), 0, r(0.05));
+                    }
+                }
+                default -> {  // kosiarz
+                    double yr = Math.toRadians(f.yaw);
+                    double rX = -Math.cos(yr), rZ = -Math.sin(yr);
+                    double bx = x + rX * 1.6, bz = z + rZ * 1.6;
+                    if (f.once(1)) for (int i = 0; i < 26; i++)   // wyłania się z dymu
+                        particle(w, ParticleTypes.LARGE_SMOKE, bx + r(0.5), y + RND.nextDouble() * 2.0, bz + r(0.5), r(0.04), 0.02, r(0.04));
+                    if (el < 2.25f && RND.nextFloat() < 0.6f)    // dym spod szaty
+                        particle(w, ParticleTypes.SMOKE, bx + r(0.45), y + 0.05, bz + r(0.45), r(0.01), 0.01, r(0.01));
+                    if (el > 0.72f && f.once(2)) {               // cios
+                        particle(w, ParticleTypes.SWEEP_ATTACK, x, y + 1.1, z, 0, 0, 0);
+                        for (int i = 0; i < 14; i++)
+                            particle(w, ParticleTypes.CRIT, x + r(0.3), y + 1.0 + r(0.5), z + r(0.3), -rX * 0.4 + r(0.2), 0.15 + r(0.15), -rZ * 0.4 + r(0.2));
+                        for (int i = 0; i < 8; i++)
+                            particle(w, ParticleTypes.SOUL, x + r(0.3), y + 1.0 + r(0.5), z + r(0.3), r(0.05), 0.05, r(0.05));
+                    }
+                    if (el > 2.2f && f.once(4)) for (int i = 0; i < 30; i++)   // znika w dymie
+                        particle(w, ParticleTypes.LARGE_SMOKE, bx + r(0.5), y + RND.nextDouble() * 2.1, bz + r(0.5), r(0.05), 0.03, r(0.05));
+                }
+            }
+        }
+    }
+
+    // ====================================================================== rysowanie
     private static int argb(int rgb, float a) { return WorldFx.argb(rgb, a); }
 
+    /** Kolor addytywny: RGB przemnożone przez jasność (warstwa "eyes" dodaje kolor do obrazu). */
+    static int add(int rgb, float k) {
+        k = MathHelper.clamp(k, 0f, 1f);
+        return 0xFF000000 | ((int) (((rgb >> 16) & 255) * k) << 16) | ((int) (((rgb >> 8) & 255) * k) << 8) | (int) ((rgb & 255) * k);
+    }
+
+    private static final Vector3f CAM_R = new Vector3f(), CAM_U = new Vector3f();
+
     public static void render(WorldRenderContext ctx) {
-        if (LIST.isEmpty()) return;
+        if (LIST.isEmpty()) { skyFlash = 0f; return; }
         MatrixStack ms = ctx.matrixStack();
         VertexConsumerProvider vcp = ctx.consumers();
         if (ms == null || vcp == null) return;
         Vec3d cam = ctx.camera().getPos();
+        Quaternionf q = ctx.camera().getRotation();
+        CAM_R.set(1, 0, 0).rotate(q);
+        CAM_U.set(0, 1, 0).rotate(q);
         long now = Util.getMeasuringTimeMs();
+        float flash = 0f;
 
         Set<Identifier> used = new HashSet<>();
         Iterator<Fx> it = LIST.iterator();
         while (it.hasNext()) {
             Fx f = it.next();
-            float t = (now - f.start()) / (f.secs() * 1000f);
+            float t = (now - f.start) / (f.secs * 1000f);
             if (t >= 1f) { it.remove(); continue; }
-            double rx = f.pos().x - cam.x, ry = f.pos().y - cam.y, rz = f.pos().z - cam.z;
-            if (f.kind() == 0) ghost(ms, vcp, used, f, t, rx, ry, rz);
-            else if (f.kind() == 2) reaper(ms, vcp, used, f, t, rx, ry, rz);
-            else bolt(ms, vcp, used, f, t, rx, ry, rz);
+            double rx = f.pos.x - cam.x, ry = f.pos.y - cam.y, rz = f.pos.z - cam.z;
+            if (f.kind == 0) ghost(ms, vcp, used, f, t, rx, ry, rz);
+            else if (f.kind == 2) reaper(ms, vcp, used, f, t, rx, ry, rz);
+            else flash = Math.max(flash, bolt(ms, vcp, used, f, t, rx, ry, rz));
+            if (f.kind == 1) skyFlashColor = Gfx.mix(f.color, 0xFFFFFF, 0.6f);
         }
+        skyFlash = flash;
         if (vcp instanceof VertexConsumerProvider.Immediate imm) {
             for (Identifier id : used) imm.draw(WorldFx.skin(id));
             imm.draw(WorldFx.flat());
+            imm.draw(RenderLayer.getEyes(BEAM));
+            imm.draw(RenderLayer.getEyes(GLOW));
         }
     }
 
-    /** Model gracza ze skina: skin (lekko wybarwiony) + półprzezroczysta poświata w kolorze efektu. */
+    /** Błysk nieba przy uderzeniu pioruna (lekka, krótka poświata całego ekranu). */
+    public static void hudFlash(DrawContext c) {
+        if (skyFlash < 0.01f) return;
+        c.fill(0, 0, c.getScaledWindowWidth(), c.getScaledWindowHeight(), argb(skyFlashColor, 0.16f * skyFlash));
+    }
+
+    /** Miękka świecąca kula zwrócona do kamery (warstwa addytywna). */
+    private static void glow(VertexConsumerProvider vcp, Matrix4f m, float x, float y, float z, float r, int addCol) {
+        VertexConsumer v = vcp.getBuffer(RenderLayer.getEyes(GLOW));
+        float rx = CAM_R.x * r, ry = CAM_R.y * r, rz = CAM_R.z * r, ux = CAM_U.x * r, uy = CAM_U.y * r, uz = CAM_U.z * r;
+        vtx(v, m, x - rx - ux, y - ry - uy, z - rz - uz, addCol, 0, 1);
+        vtx(v, m, x + rx - ux, y + ry - uy, z + rz - uz, addCol, 1, 1);
+        vtx(v, m, x + rx + ux, y + ry + uy, z + rz + uz, addCol, 1, 0);
+        vtx(v, m, x - rx + ux, y - ry + uy, z - rz + uz, addCol, 0, 0);
+        vtx(v, m, x - rx + ux, y - ry + uy, z - rz + uz, addCol, 0, 0);
+        vtx(v, m, x + rx + ux, y + ry + uy, z + rz + uz, addCol, 1, 0);
+        vtx(v, m, x + rx - ux, y + ry - uy, z + rz - uz, addCol, 1, 1);
+        vtx(v, m, x - rx - ux, y - ry - uy, z - rz - uz, addCol, 0, 1);
+    }
+
+    private static void vtx(VertexConsumer vc, Matrix4f m, float x, float y, float z, int c, float u, float v) {
+        vc.vertex(m, x, y, z).color(c).texture(u, v).overlay(OVERLAY).light(LIGHT).normal(0f, 1f, 0f);
+    }
+
+    /**
+     * Świecąca wstęga między punktami, szeroką stroną do kamery, z miękkimi brzegami (tekstura promienia).
+     * (cx,cy,cz) = wektor od kamery do początku układu.
+     */
+    static void beam(VertexConsumerProvider vcp, Matrix4f m, float x1, float y1, float z1, float x2, float y2, float z2,
+                             float hw, int addCol, float cx, float cy, float cz) {
+        VertexConsumer v = vcp.getBuffer(RenderLayer.getEyes(BEAM));
+        float dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
+        float mx = (x1 + x2) * 0.5f + cx, my = (y1 + y2) * 0.5f + cy, mz = (z1 + z2) * 0.5f + cz;
+        float px = dy * mz - dz * my, py = dz * mx - dx * mz, pz = dx * my - dy * mx;
+        float len = (float) Math.sqrt(px * px + py * py + pz * pz);
+        if (len < 1e-5f) return;
+        px = px / len * hw; py = py / len * hw; pz = pz / len * hw;
+        // przedłużenie końców o pół szerokości: łączenia segmentów bez przerw
+        float sl = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        float ex = sl > 1e-5f ? dx / sl * hw * 0.5f : 0, ey = sl > 1e-5f ? dy / sl * hw * 0.5f : 0, ez = sl > 1e-5f ? dz / sl * hw * 0.5f : 0;
+        float ax = x1 - ex, ay = y1 - ey, az = z1 - ez, bx = x2 + ex, by = y2 + ey, bz = z2 + ez;
+        vtx(v, m, ax + px, ay + py, az + pz, addCol, 0, 0);
+        vtx(v, m, ax - px, ay - py, az - pz, addCol, 1, 0);
+        vtx(v, m, bx - px, by - py, bz - pz, addCol, 1, 1);
+        vtx(v, m, bx + px, by + py, bz + pz, addCol, 0, 1);
+        vtx(v, m, bx + px, by + py, bz + pz, addCol, 0, 1);
+        vtx(v, m, bx - px, by - py, bz - pz, addCol, 1, 1);
+        vtx(v, m, ax - px, ay - py, az - pz, addCol, 1, 0);
+        vtx(v, m, ax + px, ay + py, az + pz, addCol, 0, 0);
+    }
+
+    /** Model gracza ze skina: skin (wybarwiony) + półprzezroczysta poświata w kolorze efektu. */
     private static void playerModel(MatrixStack ms, VertexConsumerProvider vcp, Set<Identifier> used, Identifier skin,
                                     int color, float skinAlpha, float skinTint, float auraAlpha) {
         Matrix4f m = ms.peek().getPositionMatrix();
@@ -119,153 +310,235 @@ public final class KillEffects {
         }
     }
 
+    // ---------------------------------------------------------------------- Duch
+    private static float ghostRise(Fx f, float t) {
+        float e = 1f - (1f - t) * (1f - t) * (1f - t);
+        return e * (3.0f + f.secs * 0.9f);
+    }
+
     private static void ghost(MatrixStack ms, VertexConsumerProvider vcp, Set<Identifier> used, Fx f, float t,
                               double rx, double ry, double rz) {
-        float rise = 3.0f + f.secs() * 0.9f;
-        for (int k = 0; k < 3; k++) {
-            float tk = t - k * 0.04f;
-            if (tk <= 0f) continue;
-            float e = 1f - (1f - tk) * (1f - tk) * (1f - tk);
-            float fadeIn = Math.min(1f, tk / 0.10f);
-            float fadeOut = tk < 0.60f ? 1f : Math.max(0f, 1f - (tk - 0.60f) / 0.40f);
-            float k0 = k == 0 ? 1f : (k == 1 ? 0.35f : 0.18f);
-            float a = fadeIn * fadeOut * k0;
-            float sway = (float) Math.sin(tk * 5.0) * 0.07f;
+        float fadeIn = Math.min(1f, t / 0.10f);
+        float fadeOut = t < 0.62f ? 1f : Math.max(0f, 1f - (t - 0.62f) / 0.26f);
+        float base = fadeIn * fadeOut;
+        float rise = ghostRise(f, t);
+        Matrix4f m0 = ms.peek().getPositionMatrix();
+
+        // poświata wokół ducha (addytywna, oddycha)
+        float breathe = 0.85f + 0.15f * (float) Math.sin(t * 18.0);
+        if (base > 0.01f) {
+            glow(vcp, m0, (float) rx, (float) ry + rise + 1.0f, (float) rz, 1.55f, add(f.color, 0.42f * base * breathe));
+            glow(vcp, m0, (float) rx, (float) ry + rise + 1.3f, (float) rz, 0.65f, add(Gfx.mix(f.color, 0xFFFFFF, 0.5f), 0.35f * base));
+        }
+        // pierścień dusz na ziemi na początku
+        float ringT = Math.min(1f, t / 0.35f);
+        if (ringT < 1f) {
             ms.push();
-            ms.translate((float) rx + sway, (float) ry + e * rise, (float) rz);
-            ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-f.yaw() + tk * 40f));
+            ms.translate((float) rx, (float) ry + 0.03f, (float) rz);
+            VertexConsumer fv = vcp.getBuffer(WorldFx.flat());
+            float rr = 0.3f + ringT * 1.6f;
+            WorldFx.flatRing(fv, ms.peek().getPositionMatrix(), Math.max(0f, rr - 0.35f), rr, 0f,
+                    argb(f.color, 0f), argb(f.color, 0.55f * (1f - ringT)), 32);
+            ms.pop();
+        }
+
+        // ciało: główna postać + 2 echa, eteryczne (mocno wybarwione, półprzezroczyste)
+        for (int k = 0; k < 3; k++) {
+            float tk = t - k * 0.035f;
+            if (tk <= 0f) continue;
+            float fi = Math.min(1f, tk / 0.10f);
+            float fo = tk < 0.62f ? 1f : Math.max(0f, 1f - (tk - 0.62f) / 0.26f);
+            float k0 = k == 0 ? 1f : (k == 1 ? 0.32f : 0.15f);
+            float a = fi * fo * k0;
+            if (a < 0.01f) continue;
+            float sway = (float) Math.sin(tk * 6.0) * 0.08f;
+            ms.push();
+            ms.translate((float) rx + sway, (float) ry + ghostRise(f, tk), (float) rz);
+            ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-f.yaw + tk * 50f));
             ms.scale(WorldFx.PX, WorldFx.PX, WorldFx.PX);
-            playerModel(ms, vcp, used, f.skin(), f.color(), a * 0.75f, 0.45f, a * 0.40f);
+            playerModel(ms, vcp, used, f.skin, f.color, a * 0.62f, 0.62f, a * 0.32f);
             ms.pop();
         }
     }
 
-    private static void bolt(MatrixStack ms, VertexConsumerProvider vcp, Set<Identifier> used, Fx f, float t,
-                             double rx, double ry, double rz) {
-        float el = t * f.secs();
+    // ---------------------------------------------------------------------- Piorun
+    /** Kanał wyładowania: przemieszczanie punktów środkowych (naturalne zygzaki na każdą skalę). */
+    private static int channel(Random r, float[] xs, float[] ys, float[] zs, int idx, float x0, float y0, float z0,
+                               float x1, float y1, float z1, float rough, int depth) {
+        if (depth == 0) { xs[idx] = x1; ys[idx] = y1; zs[idx] = z1; return idx + 1; }
+        float len = (float) Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
+        float mx = (x0 + x1) / 2f + (r.nextFloat() - 0.5f) * len * rough;
+        float my = (y0 + y1) / 2f + (r.nextFloat() - 0.5f) * len * rough * 0.25f;
+        float mz = (z0 + z1) / 2f + (r.nextFloat() - 0.5f) * len * rough;
+        idx = channel(r, xs, ys, zs, idx, x0, y0, z0, mx, my, mz, rough, depth - 1);
+        return channel(r, xs, ys, zs, idx, mx, my, mz, x1, y1, z1, rough, depth - 1);
+    }
 
-        // sam piorun: błysk, migotanie, wygasanie (ok. 1 s)
-        if (el < 1.0f) {
-            Random fl = new Random(f.seed() + (long) (el * 40));
-            float ba;
-            if (el < 0.15f) ba = 1f;
-            else if (el < 0.65f) ba = 0.7f + 0.3f * fl.nextFloat();
-            else ba = (1f - (el - 0.65f) / 0.35f) * (0.75f + 0.25f * fl.nextFloat());
-            ba = MathHelper.clamp(ba, 0f, 1f);
+    /** Jasność wyładowania w czasie: wstępne, główny błysk, 2 powtórne, zanikanie. Zwraca {jasność, odsłonięcie 0..1}. */
+    private static float[] strokes(float el, long seed) {
+        float b, reveal = 1f;
+        if (el < 0.07f) { reveal = el / 0.07f; b = 0.35f; }
+        else if (el < 0.16f) b = 1f;
+        else if (el < 0.22f) b = 0.12f;
+        else if (el < 0.29f) b = 0.9f;
+        else if (el < 0.36f) b = 0.1f;
+        else if (el < 0.42f) b = 0.75f;
+        else if (el < 0.95f) {
+            Random fl = new Random(seed + (long) (el * 40));
+            b = (1f - (el - 0.42f) / 0.53f) * (0.45f + 0.35f * fl.nextFloat());
+        } else b = 0f;
+        return new float[]{MathHelper.clamp(b, 0f, 1f), reveal};
+    }
 
+    /** Zwraca siłę błysku nieba (0..1). */
+    private static float bolt(MatrixStack ms, VertexConsumerProvider vcp, Set<Identifier> used, Fx f, float t,
+                              double rx, double ry, double rz) {
+        float el = t * f.secs;
+        float[] sb = strokes(el, f.seed);
+        float ba = sb[0], reveal = sb[1];
+        float skyF = el > 0.07f && el < 0.42f ? ba : 0f;
+
+        if (ba > 0.01f) {
             ms.push();
             ms.translate((float) rx, (float) ry, (float) rz);
             Matrix4f m = ms.peek().getPositionMatrix();
-            VertexConsumer vc = vcp.getBuffer(WorldFx.flat());
             float cx = (float) rx, cy = (float) ry, cz = (float) rz;
-
-            Random r = new Random(f.seed() * 31 + 7);
-            int n = 18;
-            float topY = Math.max(40f, f.height() + 28f);
-            float[] xs = new float[n + 1], ys = new float[n + 1], zs = new float[n + 1];
-            float ox = 0, oz = 0;
-            ys[0] = topY;
-            for (int i = 1; i <= n; i++) {
-                float k = 1f - i / (float) n;
-                ox += (r.nextFloat() - 0.5f) * 3.0f;
-                oz += (r.nextFloat() - 0.5f) * 3.0f;
-                xs[i] = i == n ? 0 : ox * k;
-                zs[i] = i == n ? 0 : oz * k;
-                ys[i] = topY * (1f - i / (float) n);
+            float topY = Math.max(40f, f.height + 30f);
+            Random r = new Random(f.seed * 31 + 7);
+            int N = 32;
+            float[] xs = new float[N + 1], ys = new float[N + 1], zs = new float[N + 1];
+            float tx = (r.nextFloat() - 0.5f) * 10f, tz = (r.nextFloat() - 0.5f) * 10f;
+            xs[0] = tx; ys[0] = topY; zs[0] = tz;
+            channel(r, xs, ys, zs, 1, tx, topY, tz, 0f, 0f, 0f, 0.55f, 5);
+            int core = Gfx.mix(f.color, 0xFFFFFF, 0.75f), mid = Gfx.mix(f.color, 0xFFFFFF, 0.35f);
+            float cutY = topY * (1f - reveal);
+            for (int i = 1; i <= N; i++) {
+                if (ys[i] < cutY - 0.01f && reveal < 1f) break;   // wyładowanie wstępne: rośnie z nieba w dół
+                float w = reveal < 1f ? 0.55f : 1f;
+                beam(vcp, m, xs[i - 1], ys[i - 1], zs[i - 1], xs[i], ys[i], zs[i], 1.5f * w, add(f.color, 0.32f * ba), cx, cy, cz);
+                beam(vcp, m, xs[i - 1], ys[i - 1], zs[i - 1], xs[i], ys[i], zs[i], 0.45f * w, add(mid, 0.75f * ba), cx, cy, cz);
+                beam(vcp, m, xs[i - 1], ys[i - 1], zs[i - 1], xs[i], ys[i], zs[i], 0.13f * w, add(core, ba), cx, cy, cz);
             }
-            for (int i = 1; i <= n; i++)
-                boltSeg(vc, m, xs[i - 1], ys[i - 1], zs[i - 1], xs[i], ys[i], zs[i], 1f, f.color(), ba, cx, cy, cz);
-
-            for (int bi = 0; bi < 4; bi++) {
-                int s0 = 3 + r.nextInt(n - 6);
-                float bx = xs[s0], by = ys[s0], bz = zs[s0];
-                float dx = (r.nextFloat() - 0.5f) * 3.2f, dz = (r.nextFloat() - 0.5f) * 3.2f;
-                for (int k = 0; k < 5; k++) {
-                    float nx = bx + dx + (r.nextFloat() - 0.5f) * 1.2f;
-                    float nz = bz + dz + (r.nextFloat() - 0.5f) * 1.2f;
-                    float ny = by - 2.4f - r.nextFloat() * 1.2f;
-                    if (ny < 0f) break;
-                    boltSeg(vc, m, bx, by, bz, nx, ny, nz, 0.5f, f.color(), ba * (1f - k * 0.15f), cx, cy, cz);
-                    bx = nx; by = ny; bz = nz;
+            // rozgałęzienia (każdy błysk ma trochę inne)
+            Random br = new Random(f.seed * 17 + (el < 0.22f ? 1 : el < 0.36f ? 2 : 3));
+            float[] bxs = new float[9], bys = new float[9], bzs = new float[9];
+            for (int bi = 0; bi < 5; bi++) {
+                int s0 = 3 + br.nextInt(N - 10);
+                if (ys[s0] < cutY && reveal < 1f) continue;
+                float sx = xs[s0], sy = ys[s0], sz = zs[s0];
+                float lenB = (3f + br.nextFloat() * 5f);
+                float ex = sx + (br.nextFloat() - 0.5f) * lenB * 1.4f, ey = Math.max(0.5f, sy - lenB), ez = sz + (br.nextFloat() - 0.5f) * lenB * 1.4f;
+                bxs[0] = sx; bys[0] = sy; bzs[0] = sz;
+                channel(br, bxs, bys, bzs, 1, sx, sy, sz, ex, ey, ez, 0.6f, 3);
+                for (int k = 1; k <= 8; k++) {
+                    float fade = ba * (1f - k / 10f);
+                    beam(vcp, m, bxs[k - 1], bys[k - 1], bzs[k - 1], bxs[k], bys[k], bzs[k], 0.6f, add(f.color, 0.22f * fade), cx, cy, cz);
+                    beam(vcp, m, bxs[k - 1], bys[k - 1], bzs[k - 1], bxs[k], bys[k], bzs[k], 0.07f, add(core, 0.8f * fade), cx, cy, cz);
                 }
             }
-
-            // pierścień uderzenia na ziemi
-            float rr = 0.6f + el * 4.5f;
-            float ra = Math.max(0f, 1f - el / 0.8f);
-            if (ra > 0.01f)
-                WorldFx.flatRing(vc, m, Math.max(0f, rr - 0.45f), rr + 0.1f, 0.05f, argb(f.color(), ra * 0.15f), argb(f.color(), ra * 0.75f), 28);
+            // miejsce uderzenia: błysk przy ziemi
+            if (reveal >= 1f) {
+                glow(vcp, m, 0f, 0.4f, 0f, 3.2f, add(f.color, 0.55f * ba));
+                glow(vcp, m, 0f, 0.3f, 0f, 1.1f, add(core, 0.9f * ba));
+            }
             ms.pop();
         }
 
-        // zabity gracz wystrzelony w górę (jego skin, bez ducha)
-        float lt = MathHelper.clamp((el - 0.12f) / (1.55f / f.speed()), 0f, 1f);
+        // fala uderzeniowa i przypalenie ziemi
+        if (el > 0.07f && el < 2.4f) {
+            ms.push();
+            ms.translate((float) rx, (float) ry + 0.02f, (float) rz);
+            Matrix4f m = ms.peek().getPositionMatrix();
+            VertexConsumer vc = vcp.getBuffer(WorldFx.flat());
+            float wt = (el - 0.07f) / 0.9f;
+            if (wt < 1f) {
+                float rr = 0.5f + wt * 5.5f;
+                WorldFx.flatRing(vc, m, Math.max(0f, rr - 0.6f), rr, 0f, argb(f.color, 0f), argb(Gfx.mix(f.color, 0xFFFFFF, 0.4f), 0.7f * (1f - wt)), 40);
+            }
+            float sc = 1f - MathHelper.clamp((el - 1.4f) / 1.0f, 0f, 1f);
+            WorldFx.flatRing(vc, m, 0f, 1.1f, -0.005f, argb(0x050505, 0.55f * sc), argb(0x050505, 0f), 28);
+            ms.pop();
+        }
+
+        // zabity gracz wystrzelony w górę
+        float lt = MathHelper.clamp((el - 0.12f) / (1.55f / f.speed), 0f, 1f);
         if (lt > 0f && lt < 1f) {
             float ease = 1f - (1f - lt) * (1f - lt);
             float a = (lt < 0.08f ? lt / 0.08f : 1f) * (lt > 0.72f ? 1f - (lt - 0.72f) / 0.28f : 1f);
-            float flash = Math.max(0f, 1f - lt * 4f);
+            float fl = Math.max(0f, 1f - lt * 4f);
+            Matrix4f m0 = ms.peek().getPositionMatrix();
+            glow(vcp, m0, (float) rx, (float) ry + f.height * ease + 1.0f, (float) rz, 1.2f, add(f.color, 0.35f * a));
             ms.push();
-            ms.translate((float) rx, (float) ry + f.height() * ease, (float) rz);
-            ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-f.yaw() + lt * 160f));
+            ms.translate((float) rx, (float) ry + f.height * ease, (float) rz);
+            ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-f.yaw + lt * 160f));
             ms.translate(0f, 0.9f, 0f);
             ms.multiply(RotationAxis.POSITIVE_X.rotationDegrees(lt * 300f));
             ms.translate(0f, -0.9f, 0f);
             ms.scale(WorldFx.PX, WorldFx.PX, WorldFx.PX);
-            playerModel(ms, vcp, used, f.skin(), f.color(), a, 0.25f + 0.55f * flash, a * flash * 0.5f);
+            playerModel(ms, vcp, used, f.skin, f.color, a, 0.25f + 0.55f * fl, a * fl * 0.5f);
             ms.pop();
         }
+        return skyF;
     }
 
-    /** Kosiarz: postać z kosą pojawia się po prawej, zamach, zabity gracz wylatuje w lewo. */
+    // ---------------------------------------------------------------------- Kosiarz
     private static void reaper(MatrixStack ms, VertexConsumerProvider vcp, Set<Identifier> used, Fx f, float t,
                                double rx, double ry, double rz) {
-        float el = t * f.secs();
-        double yr = Math.toRadians(f.yaw());
-        // prawo z punktu widzenia kamery (w Minecrafcie: (-cos, 0, -sin))
+        float el = t * f.secs;
+        double yr = Math.toRadians(f.yaw);
         float rX = (float) -Math.cos(yr), rZ = (float) -Math.sin(yr);
-        Reaper.tickSounds(f.start());
+        Reaper.tickSounds(f.start);
 
-        // Kosiarz stoi 1,6 bloku na prawo od gracza i patrzy w jego stronę (w lewo)
-        float app = MathHelper.clamp(el / 0.35f, 0f, 1f);
-        float gone = el > 2.2f ? MathHelper.clamp(1f - (el - 2.2f) / 0.6f, 0f, 1f) : 1f;
+        float app = MathHelper.clamp(el / 0.4f, 0f, 1f);
+        float gone = el > 2.2f ? MathHelper.clamp(1f - (el - 2.2f) / 0.55f, 0f, 1f) : 1f;
         float ra = app * gone;
         if (ra > 0.01f) {
+            float face = (float) Math.atan2(rZ, -rX);   // lokalne +X -> w stronę zabitego gracza
+            float bob = 0.12f + (float) Math.sin(el * 2.6) * 0.06f;
+            float bx = (float) rx + rX * 1.6f, by = (float) ry + bob + (1f - app) * -0.4f, bz = (float) rz + rZ * 1.6f;
             ms.push();
-            ms.translate((float) rx + rX * 1.6f, (float) ry + (1f - app) * -0.6f + (float) Math.sin(el * 3.0) * 0.05f, (float) rz + rZ * 1.6f);
-            float face = (float) Math.atan2(rZ, -rX);   // lokalne +X -> w stronę gracza (w lewo)
+            ms.translate(bx, by, bz);
             ms.multiply(RotationAxis.POSITIVE_Y.rotation(face));
-            Reaper.draw(ms, vcp, el, ra, f.color());
+            Reaper.draw(ms, vcp, el, ra, f.color);
             ms.pop();
+            // świecące oczy i ostrze: poświata addytywna liczona w świecie
+            Quaternionf rot = new Quaternionf().rotationY(face);
+            Matrix4f m0 = ms.peek().getPositionMatrix();
+            Vector3f p = new Vector3f();
+            for (int s = -1; s <= 1; s += 2) {
+                p.set(0.26f, 1.76f, s * 0.065f).rotate(rot);
+                glow(vcp, m0, bx + p.x, by + p.y, bz + p.z, 0.16f, add(f.color, 0.95f * ra));
+                glow(vcp, m0, bx + p.x, by + p.y, bz + p.z, 0.05f, add(0xFFFFFF, 0.9f * ra));
+            }
+            p.set(0.2f, 1.75f, 0f).rotate(rot);
+            glow(vcp, m0, bx + p.x, by + p.y, bz + p.z, 0.55f, add(f.color, 0.22f * ra));
+            float[] tip = Reaper.bladeTip(el);
+            p.set(tip[0], tip[1], 0f).rotate(rot);
+            glow(vcp, m0, bx + p.x, by + p.y, bz + p.z, 0.45f, add(f.color, (0.25f + (el > 0.6f && el < 0.8f ? 0.5f : 0f)) * ra));
         }
 
         // zabity gracz: stoi do uderzenia (0,72 s), potem leci w lewo i w górę, kręcąc się
         float hit = 0.72f;
-        float fly = 1.6f / Math.max(0.3f, f.speed());
+        float fly = 1.6f / Math.max(0.3f, f.speed);
         float lt = MathHelper.clamp((el - hit) / fly, 0f, 1f);
         if (lt < 1f) {
             float dist = 9f * (1f - (1f - lt) * (1f - lt));
             float up = 3.2f * (float) Math.sin(lt * Math.PI * 0.85);
             float a = el < 0.15f ? el / 0.15f : (lt > 0.7f ? 1f - (lt - 0.7f) / 0.3f : 1f);
-            float flash = el > hit ? Math.max(0f, 1f - (el - hit) * 4f) : 0f;
+            float fl = el > hit ? Math.max(0f, 1f - (el - hit) * 4f) : 0f;
+            if (fl > 0.01f) {
+                Matrix4f m0 = ms.peek().getPositionMatrix();
+                glow(vcp, m0, (float) rx - rX * dist, (float) ry + up + 1.0f, (float) rz - rZ * dist, 1.4f, add(f.color, 0.6f * fl));
+            }
             ms.push();
             ms.translate((float) rx - rX * dist, (float) ry + up, (float) rz - rZ * dist);
-            ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-f.yaw()));
+            ms.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-f.yaw));
             ms.translate(0f, 0.9f, 0f);
             ms.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(lt * 540f));
             ms.translate(0f, -0.9f, 0f);
             ms.scale(WorldFx.PX, WorldFx.PX, WorldFx.PX);
-            playerModel(ms, vcp, used, f.skin(), f.color(), a, 0.15f + 0.6f * flash, a * flash * 0.6f);
+            playerModel(ms, vcp, used, f.skin, f.color, a, 0.15f + 0.6f * fl, a * fl * 0.6f);
             ms.pop();
         }
-    }
-
-    /** Segment pioruna: szeroka poświata w kolorze + jaśniejszy środek + biały rdzeń. */
-    private static void boltSeg(VertexConsumer vc, Matrix4f m, float x1, float y1, float z1, float x2, float y2, float z2,
-                                float scale, int rgb, float ba, float cx, float cy, float cz) {
-        int mid = Gfx.mix(rgb, 0xFFFFFF, 0.5f);
-        WorldFx.ribbon(vc, m, x1, y1, z1, x2, y2, z2, 0.60f * scale, argb(rgb, ba * 0.28f), cx, cy, cz);
-        WorldFx.ribbon(vc, m, x1, y1, z1, x2, y2, z2, 0.30f * scale, argb(rgb, ba * 0.60f), cx, cy, cz);
-        WorldFx.ribbon(vc, m, x1, y1, z1, x2, y2, z2, 0.15f * scale, argb(mid, ba * 0.92f), cx, cy, cz);
-        WorldFx.ribbon(vc, m, x1, y1, z1, x2, y2, z2, 0.07f * scale, argb(0xFFFFFF, ba), cx, cy, cz);
     }
 }

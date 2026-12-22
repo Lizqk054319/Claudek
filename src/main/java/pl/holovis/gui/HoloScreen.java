@@ -120,7 +120,10 @@ public class HoloScreen extends Screen {
         dn.s.add(new SliderSet("Rozmiar", () -> (c.dmgSize - 0.6f) / 1.9f, v -> c.dmgSize = 0.6f + v * 1.9f, null,
                 v -> String.format("%.1fx", 0.6f + v * 1.9f)));
         colorRow(dn, "Kolor", c.dmgColor, PRESETS, null, false);
-        dn.s.add(new InfoSet("Liczba obrażeń nad", "trafionym graczem."));
+        dn.s.add(new ToggleSet("Tylko krytyki", () -> c.dmgOnlyCrit, v -> c.dmgOnlyCrit = v));
+        dn.s.add(new ToggleSet("Osobny kolor krytyków", () -> c.dmgCritColorOn, v -> c.dmgCritColorOn = v));
+        colorRow(dn, "Kolor krytyka", c.dmgCritColor, PRESETS, null, false);
+        dn.s.add(new InfoSet("Liczba obrażeń nad trafionym celem.", "Krytyk: większa liczba w swoim kolorze."));
 
         vis.mods.add(hb);
         vis.mods.add(esp);
@@ -226,7 +229,7 @@ public class HoloScreen extends Screen {
         Runnable custom = () -> { c.skyPreset = 0; c.skyEnabled = true; };
         colorRow(sky, "Kolor nieba", c.skyColor, PRESETS, custom, false);
         colorRow(sky, "Kolor horyzontu", c.skyColor2, PRESETS, custom, false);
-        sky.s.add(new ToggleSet("Pora dnia", () -> c.skyDaylight, v -> c.skyDaylight = v));
+        sky.s.add(new ToggleSet("Ciemniej w nocy", () -> c.skyDaylight, v -> c.skyDaylight = v));
         sky.s.add(new ToggleSet("Chmury", () -> c.skyClouds, v -> c.skyClouds = v));
         world.mods.add(sky);
 
@@ -674,9 +677,14 @@ public class HoloScreen extends Screen {
             if (grad) Gfx.rboxH(c, x, y, w, h, 5, argb(accent, t), argb(accent2, t));
             else rrect(c, x, y, w, h, 5, argb(accent, t));
         }
-        int kx = x + 1 + Math.round(t * (w - h));
-        Gfx.circle(c, kx + 4, y + 5, 4, argb(mix(0xB8B5C8, 0xFFFFFF, t), 1f));
+        float kx = x + 1 + t * (w - h);
+        // jasny akcent (np. biały): gałka ciemna, żeby nie zlewała się z torem
+        int knobOn = luma(accent) > 0.62f ? 0x15151D : 0xFFFFFF;
+        Ui.circle(c, kx + 4.5f, y + 5f, 3.6f, argb(mix(0xB8B5C8, knobOn, t), 1f));
     }
+
+    /** Kolor tekstu/ikon na tle w kolorze akcentu: ciemny przy jasnym akcencie, biały przy ciemnym. */
+    private int onAccent() { return luma(accent) > 0.62f ? 0x101018 : 0xFFFFFF; }
 
     // =====================================================================
     //  Układ okna
@@ -1520,7 +1528,8 @@ public class HoloScreen extends Screen {
             int kx = tx + Math.round(v * tw), ky = ty + th / 2;
             int r = 4 + Math.round(hv);
             if (hv > 0.01f) Gfx.circle(c, kx, ky, r + 3, argb(knobCol, 0.18f * hv));
-            Gfx.circle(c, kx, ky, r, argb(0xFFFFFF, 1f));
+            // obwódka gałki kontrastowa do jej koloru (biały akcent = ciemna obwódka)
+            Gfx.circle(c, kx, ky, r, argb(luma(knobCol) > 0.7f ? 0x2A2A38 : 0xFFFFFF, 1f));
             Gfx.circle(c, kx, ky, r - 2, argb(knobCol, 1f));
         }
         boolean click(double mx, double my, int b) { drag(mx, my); return true; }

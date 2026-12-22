@@ -212,9 +212,15 @@ public class HoloVisClient implements ClientModInitializer {
                         .then(ClientCommandManager.literal("ghost")
                                 .executes(ctx -> { GhostBot.spawn(ctx.getSource().getClient()); return 1; })
                                 .then(ClientCommandManager.literal("remove")
-                                        .executes(ctx -> { GhostBot.remove(ctx.getSource().getClient()); return 1; })))
+                                        .executes(ctx -> { GhostBot.removeCommand(ctx.getSource().getClient()); return 1; })))
                         .then(ClientCommandManager.literal("killtest")
-                                .executes(ctx -> { KillEffects.spawnTest(); return 1; }))
+                                .executes(ctx -> {
+                                    KillEffects.spawnTest();
+                                    ctx.getSource().sendFeedback(Chat.msg("Pokaz efektu zabójstwa: ", KillEffects.currentName(), "")
+                                            .append(Chat.part("  ", Chat.MUTED))
+                                            .append(Chat.button("Powtórz", "/kosa killtest", "Pokazuje efekt jeszcze raz", Chat.OK)));
+                                    return 1;
+                                }))
                         .then(ClientCommandManager.literal("optymalizacja")
                                 .executes(ctx -> {
                                     MinecraftClient mc = ctx.getSource().getClient();
@@ -236,6 +242,7 @@ public class HoloVisClient implements ClientModInitializer {
 
             TargetHud.tick(mc);
             PvpHits.tick(mc);
+            KillEffects.tick(mc);
             GhostBot.tick(mc);
             HurtCamTest.tick(mc);
             Accounts.tick(mc);
@@ -317,6 +324,7 @@ public class HoloVisClient implements ClientModInitializer {
             HudRenderer.render(d, t);
             LowHp.render(d);
             PvpHits.drawMarker(d);
+            KillEffects.hudFlash(d);
         }));
         HudRenderCallback.EVENT.register((d, t) -> {
             Perf.run(Perf.TOASTS, () -> pl.holovis.net.MessageToasts.renderHud(d, t));
