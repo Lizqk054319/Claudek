@@ -310,6 +310,16 @@ public class HoloScreen extends Screen {
                 v -> Math.round(v * 100f) + "%"));
         fb.s.add(new InfoSet("Widać w jaskiniach i", "nocą (0 - 100%)."));
         world.mods.add(fb);
+
+        Module wpm = new Module("Waypoints", () -> c.waypoints, v -> c.waypoints = v);
+        wpm.s.add(new ButtonRow(new String[]{"Otwórz listę", "Dodaj tutaj"}, new Runnable[]{
+                () -> client.setScreen(new WaypointScreen()),
+                () -> { pl.holovis.Waypoints.addHere(); client.setScreen(new WaypointScreen()); }}));
+        wpm.s.add(new ToggleSet("Death Waypoint", () -> c.wpDeath, v -> c.wpDeath = v));
+        wpm.s.add(new SliderSet("Size", () -> (c.wpSize - 0.5f) / 2f, v -> c.wpSize = 0.5f + v * 2f, null,
+                v -> String.format(java.util.Locale.ROOT, "%.1fx", 0.5f + v * 2f)));
+        wpm.s.add(new InfoSet("Klawisz B (zmiana w Sterowaniu):", "lista, nazwa, kordy, kolor, ikona.", "Death Waypoint: punkt w miejscu śmierci."));
+        world.mods.add(wpm);
         panels.add(world);
 
         // ---------------- Graphics (efekty obrazu, wersja testowa) ----------------
@@ -490,7 +500,7 @@ public class HoloScreen extends Screen {
         Module nh = new Module("Nick Hider", () -> c.nickHider, v -> c.nickHider = v);
         nh.s.add(new ToggleSet("Hide Your Nick", () -> c.nhHideOwn, v -> c.nhHideOwn = v));
         nh.s.add(new TextSet("Your Fake Nick", "puste = \"Ty\"", 16,
-                ch -> Character.isLetterOrDigit(ch) || ch == '_' || ch == ' ' || ch == '.' || ch == '-',
+                k -> Character.isLetterOrDigit(k) || k == '_' || k == ' ' || k == '.' || k == '-',
                 () -> c.nhFakeNick, v -> c.nhFakeNick = v));
         nh.s.add(new InfoSet("Ukrywa nicki innych graczy nad głowami.", "Hide Your Nick: twój nick (czat, tab,",
                 "F5) zmienia się na Fake Nick. Widzisz to tylko ty."));
@@ -616,6 +626,7 @@ public class HoloScreen extends Screen {
             java.util.Map.entry("Rozmycie klienta", "Rozmycie gry za menu"),
             java.util.Map.entry("Kosa Nametag", "Neonowe K przy nicku"),
             java.util.Map.entry("Spotify", "Aktualny utwór i sterowanie"),
+            java.util.Map.entry("Waypoints", "Punkty z ikoną i odległością, Death Waypoint"),
             java.util.Map.entry("Nick Hider", "Ukryj nicki graczy i swój (tylko u ciebie)"),
             java.util.Map.entry("Cinematic Text", "Tekst piosenki przed tobą, litera po literze"),
             java.util.Map.entry("Keystrokes", "Klawisze WASD, mysz i CPS"),

@@ -169,6 +169,7 @@ public class HoloVisClient implements ClientModInitializer {
         SP_TOGGLE = key("key.holovis.spotify_toggle", GLFW.GLFW_KEY_BACKSLASH);
         HI_UP = key("key.holovis.health_up", GLFW.GLFW_KEY_UP);
         HI_DOWN = key("key.holovis.health_down", GLFW.GLFW_KEY_DOWN);
+        WAYPOINTS = key("key.holovis.waypoints", GLFW.GLFW_KEY_B);
 
         // /kosa (albo /holovis): menu, toggle, clickgui <klawisz>, config [load|save|copy|list], ghost, killtest
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
@@ -243,10 +244,12 @@ public class HoloVisClient implements ClientModInitializer {
             while (SP_TOGGLE.wasPressed()) Spotify.toggle();
             while (HI_UP.wasPressed()) if (HoloConfig.get().healthInd) HealthIndicators.nudge(mc, true);
             while (HI_DOWN.wasPressed()) if (HoloConfig.get().healthInd) HealthIndicators.nudge(mc, false);
+            while (WAYPOINTS.wasPressed()) if (mc.currentScreen == null && mc.player != null) mc.setScreen(new pl.holovis.gui.WaypointScreen());
 
             TargetHud.tick(mc);
             PvpHits.tick(mc);
             KillEffects.tick(mc);
+            Waypoints.tick(mc);
             GhostBot.tick(mc);
             HurtCamTest.tick(mc);
             Accounts.tick(mc);
@@ -322,6 +325,7 @@ public class HoloVisClient implements ClientModInitializer {
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.PARTICLES, () -> WorldParticles.render(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.TARGET_PROJ, () -> TargetHud.project(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.HEALTH, () -> HealthIndicators.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.WAYPOINTS, () -> Waypoints.render(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.CINEMATIC, () -> pl.holovis.gui.CinematicText.render(c)));
         WorldRenderEvents.BEFORE_ENTITIES.register(c -> Perf.run(Perf.POSTFX_PRE, () -> PostFx.onBeforeEntities(c)));
         WorldRenderEvents.END.register(c -> Perf.run(Perf.POSTFX, () -> PostFx.onWorldEnd(c)));

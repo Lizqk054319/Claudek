@@ -127,6 +127,10 @@ public class HoloConfig {
     public int hiMode = 0;                   // 0 serca, 1 pasek, 2 liczba
     public float hiSize = 1f, hiOffset = 0f;
 
+    // Waypoints
+    public boolean waypoints = true, wpDeath = true;
+    public float wpSize = 1f;
+
     // Nick Hider (tylko u ciebie)
     public boolean nickHider = false, nhHideOwn = false;
     public String nhFakeNick = "";

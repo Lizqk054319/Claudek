@@ -298,6 +298,25 @@ public class Screenshots implements FabricClientGameTest {
             ctx.setScreen(() -> null);
             ctx.runOnClient(mc -> { HoloConfig c = HoloConfig.get(); c.nickHider = false; c.nhHideOwn = false; });
 
+            // ---- Waypointy: punkty w świecie + okno ----
+            srv.runCommand("time set 6000");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -90 0");
+            ctx.waitTicks(10);
+            ctx.runOnClient(mc -> {
+                pl.holovis.Waypoints.list().clear();
+                var a1 = pl.holovis.Waypoints.addHere(); a1.name = "Baza"; a1.icon = 1; a1.x += 40; a1.z -= 12; a1.color = 0x60A5FA;
+                var a2 = pl.holovis.Waypoints.addHere(); a2.name = "Diamenty"; a2.icon = 4; a2.x += 160; a2.z += 30; a2.color = 0x22D3EE;
+                var a3 = pl.holovis.Waypoints.addHere(); a3.name = "Śmierć"; a3.icon = 6; a3.death = true; a3.x += 18; a3.z += 9; a3.color = 0xF87171;
+                pl.holovis.Waypoints.save();
+            });
+            ctx.waitTicks(5);
+            ctx.takeScreenshot("67_waypointy_swiat");
+            ctx.setScreen(() -> new pl.holovis.gui.WaypointScreen());
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("68_waypointy_okno");
+            ctx.setScreen(() -> null);
+            ctx.runOnClient(mc -> { pl.holovis.Waypoints.list().clear(); pl.holovis.Waypoints.save(); });
+
             // ---- menu z białym akcentem (kontrast przełączników) ----
             ctx.runOnClient(mc -> HoloConfig.get().guiColor.set(0xFFFFFF));
             menu(ctx, "World", null, "63_menu_bialy");

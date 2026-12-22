@@ -14,9 +14,9 @@ public final class Perf {
     public static final String[] NAMES = {
             "Hitbox", "Kill Effect", "Target Effect", "Damage Numbers", "Hit Color", "Halo", "NameTag",
             "Jump Circles", "World Particles", "TargetHUD (śledzenie)", "Efekty grafiki (przed mobami)",
-            "Efekty grafiki", "HUD", "Powiadomienia", "Celownik", "Cinematic Text", "Health Indicators"};
+            "Efekty grafiki", "HUD", "Powiadomienia", "Celownik", "Cinematic Text", "Health Indicators", "Waypointy"};
     public static final int HITBOX = 0, KILL = 1, TARGET_FX = 2, DMG = 3, HITCOLOR = 4, HALO = 5, NAMETAG = 6,
-            JUMP = 7, PARTICLES = 8, TARGET_PROJ = 9, POSTFX_PRE = 10, POSTFX = 11, HUD = 12, TOASTS = 13, CROSSHAIR = 14, CINEMATIC = 15, HEALTH = 16;
+            JUMP = 7, PARTICLES = 8, TARGET_PROJ = 9, POSTFX_PRE = 10, POSTFX = 11, HUD = 12, TOASTS = 13, CROSSHAIR = 14, CINEMATIC = 15, HEALTH = 16, WAYPOINTS = 17;
 
     private static final long[] acc = new long[NAMES.length];
     private static final float[] avg = new float[NAMES.length];
