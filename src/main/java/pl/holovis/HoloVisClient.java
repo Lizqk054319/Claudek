@@ -162,6 +162,7 @@ public class HoloVisClient implements ClientModInitializer {
         HoloConfig.load();
         HoloSounds.refresh();
         Spotify.sync();
+        AutoReconnect.init();
 
         OPEN_MENU = key("key.holovis.open", GLFW.GLFW_KEY_RIGHT_SHIFT);
         SP_NEXT = key("key.holovis.spotify_next", GLFW.GLFW_KEY_RIGHT_BRACKET);
@@ -326,6 +327,8 @@ public class HoloVisClient implements ClientModInitializer {
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.TARGET_PROJ, () -> TargetHud.project(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.HEALTH, () -> HealthIndicators.render(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.WAYPOINTS, () -> Waypoints.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.ITEMINFO, () -> ItemInfo.render(c)));
+        WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.BUBBLES, () -> HitBubbles.render(c)));
         WorldRenderEvents.AFTER_ENTITIES.register(c -> Perf.run(Perf.CINEMATIC, () -> pl.holovis.gui.CinematicText.render(c)));
         WorldRenderEvents.BEFORE_ENTITIES.register(c -> Perf.run(Perf.POSTFX_PRE, () -> PostFx.onBeforeEntities(c)));
         WorldRenderEvents.END.register(c -> Perf.run(Perf.POSTFX, () -> PostFx.onWorldEnd(c)));

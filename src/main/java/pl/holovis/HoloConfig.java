@@ -127,9 +127,19 @@ public class HoloConfig {
     public int hiMode = 0;                   // 0 serca, 1 pasek, 2 liczba
     public float hiSize = 1f, hiOffset = 0f;
 
+    // Reconnect, Item Info, Hit Bubbles
+    public boolean reconnect = false;
+    public int rcDelay = 5, rcMax = 0;       // sekundy przed pierwszą próbą, maks. prób (0 = bez limitu)
+    public boolean itemInfo = false;
+    public float itemInfoSize = 1f;
+    public boolean hitBubbles = false, hbRandom = false;
+    public int hbType = 0;
+    public float hbAmount = 0.35f, hbSize = 1f;
+    public ColorSetting hbColor = new ColorSetting(0xFFD54A);
+
     // Waypoints
     public boolean waypoints = true, wpDeath = true;
-    public float wpSize = 1f;
+    public float wayptSize = 1f;
 
     // Nick Hider (tylko u ciebie)
     public boolean nickHider = false, nhHideOwn = false;

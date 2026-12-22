@@ -317,6 +317,32 @@ public class Screenshots implements FabricClientGameTest {
             ctx.setScreen(() -> null);
             ctx.runOnClient(mc -> { pl.holovis.Waypoints.list().clear(); pl.holovis.Waypoints.save(); });
 
+            // ---- Item Info i Hit Bubbles ----
+            srv.runCommand("time set 6000");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1.5 ~ -90 25");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run summon item ~3 ~0.1 ~ {Item:{id:\"minecraft:diamond_sword\",count:1},PickupDelay:32767s,Age:-32768s}");
+            ctx.runOnClient(mc -> { HoloConfig c = HoloConfig.get(); c.itemInfo = true; c.itemInfoSize = 1.3f; });
+            ctx.waitTicks(12);
+            ctx.takeScreenshot("69_item_info");
+            ctx.runOnClient(mc -> HoloConfig.get().itemInfo = false);
+            srv.runCommand("kill @e[type=item]");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run tp @a ~ ~1 ~ -90 5");
+            srv.runCommand("execute positioned 0 0 0 positioned over motion_blocking_no_leaves run summon husk ~3 ~ ~ {NoAI:1b,Silent:1b}");
+            ctx.waitTicks(10);
+            for (int ty = 0; ty < 5; ty += 2) {
+                int tt = ty;
+                ctx.runOnClient(mc -> {
+                    HoloConfig c = HoloConfig.get(); c.hitBubbles = true; c.hbType = tt == 4 ? 4 : tt; c.hbAmount = 0.7f; c.hbRandom = tt == 4;
+                    for (net.minecraft.entity.Entity e : mc.world.getEntities())
+                        if (e instanceof net.minecraft.entity.mob.ZombieEntity z) { pl.holovis.PvpHits.demoHit(z, 3, false); break; }
+                });
+                ctx.waitTicks(3);
+                ctx.takeScreenshot("70_hit_bubbles_" + pl.holovis.HitBubbles.TYPES[tt == 4 ? 4 : tt]);
+                ctx.waitTicks(30);
+            }
+            ctx.runOnClient(mc -> HoloConfig.get().hitBubbles = false);
+            srv.runCommand("kill @e[type=husk]");
+
             // ---- menu z białym akcentem (kontrast przełączników) ----
             ctx.runOnClient(mc -> HoloConfig.get().guiColor.set(0xFFFFFF));
             menu(ctx, "World", null, "63_menu_bialy");

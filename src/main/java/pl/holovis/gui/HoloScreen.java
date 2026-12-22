@@ -169,6 +169,17 @@ public class HoloScreen extends Screen {
                 v -> String.format(java.util.Locale.ROOT, "%.1f", Math.round(v * 50f) / 2f)));
         hi.s.add(new InfoSet("Życie nad głowami graczy.", "Strzałki góra/dół w grze zmieniają", "wysokość (0 - 25.0)."));
         vis.mods.add(hi);
+
+        List<String> hbTypes = java.util.Arrays.asList(pl.holovis.HitBubbles.TYPES);
+        Module hbm = new Module("Hit Bubbles", () -> c.hitBubbles, v -> c.hitBubbles = v);
+        hbm.s.add(new DropdownSet("Rodzaj", () -> hbTypes, () -> c.hbType, i -> c.hbType = i));
+        hbm.s.add(new SliderSet("Ilość", () -> c.hbAmount, v -> c.hbAmount = v, null, v -> Integer.toString(4 + Math.round(v * 20f))));
+        hbm.s.add(new SliderSet("Rozmiar", () -> (c.hbSize - 0.5f) / 1.5f, v -> c.hbSize = 0.5f + v * 1.5f, null,
+                v -> String.format(java.util.Locale.ROOT, "%.1fx", 0.5f + v * 1.5f)));
+        hbm.s.add(new ToggleSet("Losowe kolory", () -> c.hbRandom, v -> c.hbRandom = v));
+        colorRow(hbm, "Kolor", c.hbColor, PRESETS, null, true);
+        hbm.s.add(new InfoSet("Przy trafieniu z celu wylatują", "gwiazdki, serduszka, bąbelki albo iskry.", ""));
+        vis.mods.add(hbm);
         panels.add(vis);
 
         // ---------------- Animations ----------------
@@ -316,10 +327,16 @@ public class HoloScreen extends Screen {
                 () -> client.setScreen(new WaypointScreen()),
                 () -> { pl.holovis.Waypoints.addHere(); client.setScreen(new WaypointScreen()); }}));
         wpm.s.add(new ToggleSet("Death Waypoint", () -> c.wpDeath, v -> c.wpDeath = v));
-        wpm.s.add(new SliderSet("Size", () -> (c.wpSize - 0.5f) / 2f, v -> c.wpSize = 0.5f + v * 2f, null,
+        wpm.s.add(new SliderSet("Size", () -> (c.wayptSize - 0.5f) / 2f, v -> c.wayptSize = 0.5f + v * 2f, null,
                 v -> String.format(java.util.Locale.ROOT, "%.1fx", 0.5f + v * 2f)));
         wpm.s.add(new InfoSet("Klawisz B (zmiana w Sterowaniu):", "lista, nazwa, kordy, kolor, ikona.", "Death Waypoint: punkt w miejscu śmierci."));
         world.mods.add(wpm);
+
+        Module ii = new Module("Item Info", () -> c.itemInfo, v -> c.itemInfo = v);
+        ii.s.add(new SliderSet("Size", () -> (c.itemInfoSize - 0.5f) / 2f, v -> c.itemInfoSize = 0.5f + v * 2f, null,
+                v -> String.format(java.util.Locale.ROOT, "%.1fx", 0.5f + v * 2f)));
+        ii.s.add(new InfoSet("Patrzysz na leżący przedmiot -", "nad nim widać jego nazwę", "i liczbę sztuk."));
+        world.mods.add(ii);
         panels.add(world);
 
         // ---------------- Graphics (efekty obrazu, wersja testowa) ----------------
@@ -505,6 +522,15 @@ public class HoloScreen extends Screen {
         nh.s.add(new InfoSet("Ukrywa nicki innych graczy nad głowami.", "Hide Your Nick: twój nick (czat, tab,",
                 "F5) zmienia się na Fake Nick. Widzisz to tylko ty."));
         cl.mods.add(nh);
+
+        Module rc = new Module("Reconnect", () -> c.reconnect, v -> c.reconnect = v);
+        rc.s.add(new SliderSet("Pierwsza próba po", () -> (c.rcDelay - 3) / 27f, v -> c.rcDelay = 3 + Math.round(v * 27f), null,
+                v -> (3 + Math.round(v * 27f)) + " s"));
+        rc.s.add(new SliderSet("Maks. prób", () -> c.rcMax / 20f, v -> c.rcMax = Math.round(v * 20f), null,
+                v -> Math.round(v * 20f) == 0 ? "bez limitu" : Integer.toString(Math.round(v * 20f))));
+        rc.s.add(new InfoSet("Po wyrzuceniu z serwera łączy ponownie;", "każda próba czeka dłużej (do 60 s).",
+                "Hasła /login nie wpisuje (nie zna go)."));
+        cl.mods.add(rc);
         cl.mods.add(cin);
 
         Module perf = new Module("Wydajność", null, null);
@@ -626,6 +652,9 @@ public class HoloScreen extends Screen {
             java.util.Map.entry("Rozmycie klienta", "Rozmycie gry za menu"),
             java.util.Map.entry("Kosa Nametag", "Neonowe K przy nicku"),
             java.util.Map.entry("Spotify", "Aktualny utwór i sterowanie"),
+            java.util.Map.entry("Reconnect", "Samo łączy ponownie po wyrzuceniu"),
+            java.util.Map.entry("Item Info", "Nazwa przedmiotu, na który patrzysz"),
+            java.util.Map.entry("Hit Bubbles", "Gwiazdki i bąbelki przy trafieniu"),
             java.util.Map.entry("Waypoints", "Punkty z ikoną i odległością, Death Waypoint"),
             java.util.Map.entry("Nick Hider", "Ukryj nicki graczy i swój (tylko u ciebie)"),
             java.util.Map.entry("Cinematic Text", "Tekst piosenki przed tobą, litera po literze"),

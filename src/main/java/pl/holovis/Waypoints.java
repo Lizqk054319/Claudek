@@ -187,7 +187,7 @@ public final class Waypoints {
             ms.push();
             ms.translate(dx * k, dy * k, dz * k);
             ms.multiply(ctx.camera().getRotation());
-            float s = (float) (0.0028 * Math.max(4.0, shown)) * MathHelper.clamp(c.wpSize, 0.5f, 2.5f);
+            float s = (float) (0.0028 * Math.max(4.0, shown)) * MathHelper.clamp(c.wayptSize, 0.5f, 2.5f);
             ms.scale(s, -s, s);
             draw(ms, vcp, tr, w, dist, near);
             ms.pop();

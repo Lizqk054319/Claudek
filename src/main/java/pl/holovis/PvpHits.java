@@ -76,6 +76,7 @@ public final class PvpHits {
         combo++;
         lastComboHit = now;
         if (combo >= 2) { shownCombo = combo; pop = 1f; }
+        HitBubbles.spawn(e);
         if (cfg.hitParticles && mc.particleManager != null) {
             int n = 1 + Math.round(MathHelper.clamp(cfg.hpAmount, 0f, 1f) * 3f);
             for (int i = 0; i < n; i++) {
