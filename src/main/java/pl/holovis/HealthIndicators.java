@@ -158,7 +158,7 @@ public final class HealthIndicators {
         int n = 0;
         for (EquipmentSlot s : ARMOR) if (!e.getEquippedStack(s).isEmpty()) n++;
         if (n == 0) return;
-        float x = -(n * 16 + (n - 1) * 2) / 2f, y = bottom - 19;
+        float x = -(n * 16 + (n - 1) * 2) / 2f, y = bottom - 21;
         for (EquipmentSlot s : ARMOR) {
             ItemStack st = e.getEquippedStack(s);
             if (st.isEmpty()) continue;
@@ -170,8 +170,9 @@ public final class HealthIndicators {
             if (st.isItemBarVisible()) {
                 Matrix4f m = ms.peek().getPositionMatrix();
                 VertexConsumer v = vcp.getBuffer(RenderLayer.getTextBackground());
-                rect(v, m, x + 2, y + 15, 13, 2, 0xFF000000, 0.01f);
-                rect(v, m, x + 2, y + 15, st.getItemBarStep(), 1, 0xFF000000 | st.getItemBarColor(), 0.02f);
+                // pod ikoną (bez nachodzenia na przedmiot); ta sama głębokość - kolejność rysowania decyduje
+                rect(v, m, x + 1.5f, y + 17, 13, 2, 0xFF000000, 0f);
+                rect(v, m, x + 1.5f, y + 17, Math.max(1, st.getItemBarStep()), 1, 0xFF000000 | st.getItemBarColor(), 0f);
             }
             x += 18;
         }

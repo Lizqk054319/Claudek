@@ -283,27 +283,42 @@ public final class KillEffects {
         vc.vertex(m, x, y, z).color(c).texture(u, v).overlay(OVERLAY).light(LIGHT).normal(0f, 1f, 0f);
     }
 
+
     /**
-     * Świecąca wstęga między punktami, szeroką stroną do kamery, z miękkimi brzegami (tekstura promienia).
+     * Ciągła świecąca wstęga przez punkty (n punktów): szerokość prostopadła do kamery liczona w każdym punkcie
+     * ze średniego kierunku sąsiednich odcinków - bez szczelin i nakładających się trójkątów na łączeniach.
      * (cx,cy,cz) = wektor od kamery do początku układu.
      */
-    static void beam(VertexConsumerProvider vcp, Matrix4f m, float x1, float y1, float z1, float x2, float y2, float z2,
-                     float hw, int addCol, float cx, float cy, float cz) {
-        if ((addCol >>> 24) < 2) return;
+    static void strip(VertexConsumerProvider vcp, Matrix4f m, float[] xs, float[] ys, float[] zs, int n, float hw, int addCol,
+                      float cx, float cy, float cz) {
+        strip(vcp, m, xs, ys, zs, n, hw, addCol, null, cx, cy, cz);
+    }
+
+    /** Jak wyżej, z jasnością w każdym punkcie (fade[i] 0..1) - np. łuk cięcia gasnący ku końcowi. */
+    static void strip(VertexConsumerProvider vcp, Matrix4f m, float[] xs, float[] ys, float[] zs, int n, float hw, int addCol,
+                      float[] fade, float cx, float cy, float cz) {
+        if (n < 2 || (addCol >>> 24) < 2) return;
         VertexConsumer v = vcp.getBuffer(RenderLayer.getLightning());
-        float dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
-        float mx = (x1 + x2) * 0.5f + cx, my = (y1 + y2) * 0.5f + cy, mz = (z1 + z2) * 0.5f + cz;
-        float px = dy * mz - dz * my, py = dz * mx - dx * mz, pz = dx * my - dy * mx;
-        float len = (float) Math.sqrt(px * px + py * py + pz * pz);
-        if (len < 1e-5f) return;
-        px = px / len * hw; py = py / len * hw; pz = pz / len * hw;
-        // przedłużenie końców o pół szerokości: łączenia segmentów bez przerw
-        float sl = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        float ex = sl > 1e-5f ? dx / sl * hw * 0.4f : 0, ey = sl > 1e-5f ? dy / sl * hw * 0.4f : 0, ez = sl > 1e-5f ? dz / sl * hw * 0.4f : 0;
-        float ax = x1 - ex, ay = y1 - ey, az = z1 - ez, bx = x2 + ex, by = y2 + ey, bz = z2 + ez;
+        float[] ox = new float[n], oy = new float[n], oz = new float[n];
+        for (int i = 0; i < n; i++) {
+            int a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+            float tx = xs[b] - xs[a], ty = ys[b] - ys[a], tz = zs[b] - zs[a];
+            float vx = xs[i] + cx, vy = ys[i] + cy, vz = zs[i] + cz;   // od kamery do punktu
+            float px = ty * vz - tz * vy, py = tz * vx - tx * vz, pz = tx * vy - ty * vx;
+            float l = (float) Math.sqrt(px * px + py * py + pz * pz);
+            if (l < 1e-6f) { px = 1; py = 0; pz = 0; l = 1; }
+            ox[i] = px / l * hw; oy[i] = py / l * hw; oz[i] = pz / l * hw;
+        }
         int edge = addCol & 0x00FFFFFF;
-        quadL(v, m, ax + px, ay + py, az + pz, edge, ax, ay, az, addCol, bx, by, bz, addCol, bx + px, by + py, bz + pz, edge);
-        quadL(v, m, ax, ay, az, addCol, ax - px, ay - py, az - pz, edge, bx - px, by - py, bz - pz, edge, bx, by, bz, addCol);
+        int baseA = addCol >>> 24;
+        for (int i = 0; i + 1 < n; i++) {
+            int c0 = fade == null ? addCol : ((int) (baseA * MathHelper.clamp(fade[i], 0f, 1f)) << 24) | edge;
+            int c1 = fade == null ? addCol : ((int) (baseA * MathHelper.clamp(fade[i + 1], 0f, 1f)) << 24) | edge;
+            quadL(v, m, xs[i] + ox[i], ys[i] + oy[i], zs[i] + oz[i], edge, xs[i], ys[i], zs[i], c0,
+                    xs[i + 1], ys[i + 1], zs[i + 1], c1, xs[i + 1] + ox[i + 1], ys[i + 1] + oy[i + 1], zs[i + 1] + oz[i + 1], edge);
+            quadL(v, m, xs[i], ys[i], zs[i], c0, xs[i] - ox[i], ys[i] - oy[i], zs[i] - oz[i], edge,
+                    xs[i + 1] - ox[i + 1], ys[i + 1] - oy[i + 1], zs[i + 1] - oz[i + 1], edge, xs[i + 1], ys[i + 1], zs[i + 1], c1);
+        }
     }
 
     /** Model gracza ze skina: skin (wybarwiony) + półprzezroczysta poświata w kolorze efektu. */
@@ -424,13 +439,15 @@ public final class KillEffects {
             channel(r, xs, ys, zs, 1, tx, topY, tz, 0f, 0f, 0f, 0.55f, 5);
             int core = Gfx.mix(f.color, 0xFFFFFF, 0.75f), mid = Gfx.mix(f.color, 0xFFFFFF, 0.35f);
             float cutY = topY * (1f - reveal);
-            for (int i = 1; i <= N; i++) {
-                if (ys[i] < cutY - 0.01f && reveal < 1f) break;   // wyładowanie wstępne: rośnie z nieba w dół
-                float w = reveal < 1f ? 0.55f : 1f;
-                beam(vcp, m, xs[i - 1], ys[i - 1], zs[i - 1], xs[i], ys[i], zs[i], 1.5f * w, add(f.color, 0.32f * ba), cx, cy, cz);
-                beam(vcp, m, xs[i - 1], ys[i - 1], zs[i - 1], xs[i], ys[i], zs[i], 0.45f * w, add(mid, 0.75f * ba), cx, cy, cz);
-                beam(vcp, m, xs[i - 1], ys[i - 1], zs[i - 1], xs[i], ys[i], zs[i], 0.13f * w, add(core, ba), cx, cy, cz);
+            int shownN = N + 1;
+            if (reveal < 1f) {   // wyładowanie wstępne: rośnie z nieba w dół
+                shownN = 1;
+                while (shownN <= N && ys[shownN] >= cutY) shownN++;
             }
+            float w = reveal < 1f ? 0.55f : 1f;
+            strip(vcp, m, xs, ys, zs, shownN, 1.5f * w, add(f.color, 0.32f * ba), cx, cy, cz);
+            strip(vcp, m, xs, ys, zs, shownN, 0.45f * w, add(mid, 0.75f * ba), cx, cy, cz);
+            strip(vcp, m, xs, ys, zs, shownN, 0.13f * w, add(core, ba), cx, cy, cz);
             // rozgałęzienia (każdy błysk ma trochę inne)
             Random br = new Random(f.seed * 17 + (el < 0.22f ? 1 : el < 0.36f ? 2 : 3));
             float[] bxs = new float[9], bys = new float[9], bzs = new float[9];
@@ -442,11 +459,8 @@ public final class KillEffects {
                 float ex = sx + (br.nextFloat() - 0.5f) * lenB * 1.4f, ey = Math.max(0.5f, sy - lenB), ez = sz + (br.nextFloat() - 0.5f) * lenB * 1.4f;
                 bxs[0] = sx; bys[0] = sy; bzs[0] = sz;
                 channel(br, bxs, bys, bzs, 1, sx, sy, sz, ex, ey, ez, 0.6f, 3);
-                for (int k = 1; k <= 8; k++) {
-                    float fade = ba * (1f - k / 10f);
-                    beam(vcp, m, bxs[k - 1], bys[k - 1], bzs[k - 1], bxs[k], bys[k], bzs[k], 0.6f, add(f.color, 0.22f * fade), cx, cy, cz);
-                    beam(vcp, m, bxs[k - 1], bys[k - 1], bzs[k - 1], bxs[k], bys[k], bzs[k], 0.07f, add(core, 0.8f * fade), cx, cy, cz);
-                }
+                strip(vcp, m, bxs, bys, bzs, 9, 0.6f, add(f.color, 0.2f * ba), cx, cy, cz);
+                strip(vcp, m, bxs, bys, bzs, 9, 0.07f, add(core, 0.75f * ba), cx, cy, cz);
             }
             // miejsce uderzenia: błysk przy ziemi
             if (reveal >= 1f) {

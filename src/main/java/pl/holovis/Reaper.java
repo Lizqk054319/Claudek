@@ -206,25 +206,24 @@ public final class Reaper {
         org.joml.Vector3f camL = WorldFx.cameraLocal(m);
         float cxv = -camL.x, cyv = -camL.y, czv = -camL.z;
         float swing = el > 0.58f && el < 0.85f ? 1f : 0f;
-        for (int i = 0; i < segs; i++) {
-            float k = (1f - i / (float) segs);
-            KillEffects.beam(vcp, m, ex[i], ey[i], 0.02f, ex[i + 1], ey[i + 1], 0.02f, 0.05f + 0.05f * swing,
-                    KillEffects.add(glow, (0.35f + 0.5f * swing) * alpha * (0.5f + 0.5f * k)), cxv, cyv, czv);
-        }
+        float[] zz = new float[segs + 1], fk = new float[segs + 1];
+        for (int i = 0; i <= segs; i++) { zz[i] = 0.02f; fk[i] = 0.5f + 0.5f * (1f - i / (float) segs); }
+        KillEffects.strip(vcp, m, ex, ey, zz, segs + 1, 0.05f + 0.05f * swing,
+                KillEffects.add(glow, (0.35f + 0.5f * swing) * alpha), fk, cxv, cyv, czv);
         if (el > 0.58f && el < 1.1f) {
             float ta = el < 0.76f ? 1f : 1f - (el - 0.76f) / 0.34f;
             float a0 = (float) Math.toRadians(-75f), a1 = ang;
-            int n = 22;
+            int n = 24;
+            float[] ax = new float[n + 1], ay = new float[n + 1], az = new float[n + 1], af = new float[n + 1];
             for (int ring = 0; ring < 3; ring++) {
                 float rr = 1.75f + ring * 0.28f;
-                float wdt = ring == 1 ? 0.22f : 0.09f;
-                for (int i = 0; i < n; i++) {
-                    float u0 = a0 + (a1 - a0) * i / n, u1 = a0 + (a1 - a0) * (i + 1) / n;
-                    float f0 = (i + 1) / (float) n;
-                    KillEffects.beam(vcp, m, PX + (float) Math.sin(u0) * rr, PY + (float) Math.cos(u0) * rr, 0f,
-                            PX + (float) Math.sin(u1) * rr, PY + (float) Math.cos(u1) * rr, 0f, wdt,
-                            KillEffects.add(ring == 1 ? Gfx.mix(glow, 0xFFFFFF, 0.4f) : glow, 0.75f * ta * f0 * f0 * alpha), cxv, cyv, czv);
+                for (int i = 0; i <= n; i++) {
+                    float u = a0 + (a1 - a0) * i / n, f0 = i / (float) n;
+                    ax[i] = PX + (float) Math.sin(u) * rr; ay[i] = PY + (float) Math.cos(u) * rr; az[i] = 0f;
+                    af[i] = f0 * f0;   // łuk jaśnieje w stronę ostrza
                 }
+                KillEffects.strip(vcp, m, ax, ay, az, n + 1, ring == 1 ? 0.22f : 0.09f,
+                        KillEffects.add(ring == 1 ? Gfx.mix(glow, 0xFFFFFF, 0.4f) : glow, 0.8f * ta * alpha), af, cxv, cyv, czv);
             }
         }
     }

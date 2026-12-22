@@ -127,10 +127,15 @@ public final class HitBubbles {
                     }
                     continue;
                 }
-                vtx(v, m, cx - ax + bx, cy - ay + by, cz - az + bz, col, 0, 0, t == 3);
-                vtx(v, m, cx - ax - bx, cy - ay - by, cz - az - bz, col, 0, 1, t == 3);
-                vtx(v, m, cx + ax - bx, cy + ay - by, cz + az - bz, col, 1, 1, t == 3);
-                vtx(v, m, cx + ax + bx, cy + ay + by, cz + az + bz, col, 1, 0, t == 3);
+                // obie strony: gra odrzuca tylną, zostaje ta zwrócona do kamery
+                vtx(v, m, cx - ax + bx, cy - ay + by, cz - az + bz, col, 0, 0, false);
+                vtx(v, m, cx - ax - bx, cy - ay - by, cz - az - bz, col, 0, 1, false);
+                vtx(v, m, cx + ax - bx, cy + ay - by, cz + az - bz, col, 1, 1, false);
+                vtx(v, m, cx + ax + bx, cy + ay + by, cz + az + bz, col, 1, 0, false);
+                vtx(v, m, cx + ax + bx, cy + ay + by, cz + az + bz, col, 1, 0, false);
+                vtx(v, m, cx + ax - bx, cy + ay - by, cz + az - bz, col, 1, 1, false);
+                vtx(v, m, cx - ax - bx, cy - ay - by, cz - az - bz, col, 0, 1, false);
+                vtx(v, m, cx - ax + bx, cy - ay + by, cz - az + bz, col, 0, 0, false);
             }
             if (vcp instanceof VertexConsumerProvider.Immediate imm) imm.draw(layer);
         }
