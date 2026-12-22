@@ -337,7 +337,7 @@ public class Screenshots implements FabricClientGameTest {
                         if (e instanceof net.minecraft.entity.mob.ZombieEntity z) { pl.holovis.PvpHits.demoHit(z, 3, false); break; }
                 });
                 ctx.waitTicks(3);
-                ctx.runOnClient(mc -> System.out.println("[kosatest] Hit Bubbles: " + pl.holovis.HitBubbles.count() + " cząsteczek"));
+                ctx.runOnClient(mc -> System.out.println("[kosatest] Hit Bubbles: " + pl.holovis.HitBubbles.count() + " cząsteczek | " + pl.holovis.HitBubbles.debug));
                 ctx.takeScreenshot("70_hit_bubbles_" + pl.holovis.HitBubbles.TYPES[tt == 4 ? 4 : tt]);
                 ctx.waitTicks(30);
             }

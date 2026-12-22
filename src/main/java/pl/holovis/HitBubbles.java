@@ -41,6 +41,7 @@ public final class HitBubbles {
     private static final List<P> LIST = new ArrayList<>();
     private static final Random R = new Random();
     private static long lastNs = System.nanoTime();
+    private static String debugVcp = "";
     private static final int LIGHT = 15728880;
 
     public static void spawn(LivingEntity e) {
@@ -70,6 +71,8 @@ public final class HitBubbles {
 
     /** Liczba żywych cząsteczek (test). */
     public static int count() { return LIST.size(); }
+    /** Diagnostyka (test): ile narysowano w ostatniej klatce i gdzie był pierwszy punkt względem kamery. */
+    public static String debug = "-";
 
     public static void render(WorldRenderContext ctx) {
         long ns = System.nanoTime();
@@ -83,6 +86,11 @@ public final class HitBubbles {
         Quaternionf q = ctx.camera().getRotation();
         Vector3f right = new Vector3f(1, 0, 0).rotate(q), up = new Vector3f(0, 1, 0).rotate(q);
         Matrix4f m = ms.peek().getPositionMatrix();
+        if (!LIST.isEmpty()) {
+            P f0 = LIST.get(0);
+            debug = String.format(java.util.Locale.ROOT, "n=%d rel=(%.2f,%.2f,%.2f) age=%.2f/%.2f size=%.2f vcp=%s m00=%.2f",
+                    LIST.size(), f0.x - cam.x, f0.y - cam.y, f0.z - cam.z, f0.age, f0.life, f0.size, vcp.getClass().getSimpleName(), m.m00());
+        }
         float drag = (float) Math.pow(0.18, dt);   // silne wyhamowanie: szybki wyskok, potem powolny lot
         // fizyka
         for (int i = LIST.size() - 1; i >= 0; i--) {
@@ -138,6 +146,7 @@ public final class HitBubbles {
                 vtx(v, m, cx - ax + bx, cy - ay + by, cz - az + bz, col, 0, 0, false);
             }
             if (vcp instanceof VertexConsumerProvider.Immediate imm) imm.draw(layer);
+            else debugVcp = vcp.getClass().getSimpleName();
         }
     }
 
