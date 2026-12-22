@@ -2,9 +2,7 @@ package pl.holovis;
 
 import pl.holovis.gui.Ui;
 
-import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
 
 public final class Gfx {
     private Gfx() {}
@@ -16,19 +14,9 @@ public final class Gfx {
         return (r << 16) | (g << 8) | bl;
     }
 
-    public static int lerpArgb(int a, int b, float t) {
-        int al = (int) (((a >>> 24) & 255) * (1 - t) + ((b >>> 24) & 255) * t);
-        return (al << 24) | mix(a & 0xFFFFFF, b & 0xFFFFFF, t);
-    }
-
     /** ARGB z RGB i alfą 0..1. */
     public static int argb(int rgb, float a) {
         return (((int) (Math.max(0f, Math.min(1f, a)) * 255)) << 24) | (rgb & 0xFFFFFF);
-    }
-
-    private static int inset(int r, int i) {
-        double dy = r - i - 0.5;
-        return (int) Math.ceil(r - Math.sqrt(Math.max(0, r * r - dy * dy)));
     }
 
     /** Zaokrąglony prostokąt (ARGB), wygładzony w pikselach ekranu. */
@@ -49,60 +37,5 @@ public final class Gfx {
     /** Koło o środku (cx, cy) i promieniu r. */
     public static void circle(DrawContext c, int cx, int cy, int r, int color) {
         Ui.circle(c, cx + 0.5f, cy + 0.5f, r + 0.5f, color);
-    }
-
-    /**
-     * Minecraft traktuje kolor tekstu z alfą < 4 jako w pełni nieprzezroczysty, przez co napisy
-     * "mrugają" na początku i końcu animacji. Takie wywołania pomijamy.
-     */
-    public static void text(DrawContext c, TextRenderer tr, String s, int x, int y, int argb, boolean shadow) {
-        if ((argb >>> 24) < 6) return;
-        c.drawText(tr, s, x, y, argb, shadow);
-    }
-
-    public static void text(DrawContext c, TextRenderer tr, Text t, int x, int y, int argb, boolean shadow) {
-        if ((argb >>> 24) < 6) return;
-        c.drawText(tr, t, x, y, argb, shadow);
-    }
-
-    /** Pikselowe serce 7x6. */
-    public static void heart(DrawContext c, int x, int y, int color) {
-        c.fill(x + 1, y, x + 3, y + 1, color);
-        c.fill(x + 4, y, x + 6, y + 1, color);
-        c.fill(x, y + 1, x + 7, y + 3, color);
-        c.fill(x + 1, y + 3, x + 6, y + 4, color);
-        c.fill(x + 2, y + 4, x + 5, y + 5, color);
-        c.fill(x + 3, y + 5, x + 4, y + 6, color);
-    }
-
-    /** Trójkąt skierowany w prawo, wpisany w prostokąt w x h. */
-    public static void triRight(DrawContext c, int x, int y, int w, int h, int color) {
-        for (int r = 0; r < h; r++) {
-            float d = 1f - Math.abs((r + 0.5f) - h / 2f) / (h / 2f);
-            int rw = Math.max(1, Math.round(w * d));
-            c.fill(x, y + r, x + rw, y + r + 1, color);
-        }
-    }
-
-    /** Trójkąt skierowany w lewo. */
-    public static void triLeft(DrawContext c, int x, int y, int w, int h, int color) {
-        for (int r = 0; r < h; r++) {
-            float d = 1f - Math.abs((r + 0.5f) - h / 2f) / (h / 2f);
-            int rw = Math.max(1, Math.round(w * d));
-            c.fill(x + w - rw, y + r, x + w, y + r + 1, color);
-        }
-    }
-
-    /** Tekst z gradientem c1 -> c2 (litera po literze). alpha 0..255. */
-    public static void gradientText(DrawContext ctx, TextRenderer tr, String s, int x, int y,
-                                    int c1, int c2, int alpha, boolean shadow) {
-        if (alpha < 6) return;
-        int cx = x;
-        int n = Math.max(1, s.length() - 1);
-        for (int i = 0; i < s.length(); i++) {
-            String ch = s.substring(i, i + 1);
-            ctx.drawText(tr, ch, cx, y, (alpha << 24) | mix(c1, c2, i / (float) n), shadow);
-            cx += tr.getWidth(ch);
-        }
     }
 }

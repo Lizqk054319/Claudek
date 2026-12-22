@@ -306,7 +306,6 @@ public class HoloConfig {
 
     // Client: Kosa Nametag (neonowe K przy nicku)
     public boolean kosaTag = false;
-    public boolean ytMusic = false;   // YT Music w przeglądarce (Brave, Opera GX, Chrome, Edge...)
     public ColorSetting kosaTagColor = new ColorSetting(0xB44CFF);
 
     public SoundSetting totemSound = new SoundSetting(false, "mc:entity.cat.ambient@1.55");
@@ -552,7 +551,6 @@ public class HoloConfig {
                 if (loaded != null) {
                     instance = loaded;
                     // starszy wygląd menu -> nowy motyw 2.0: czarne okno, fioletowy akcent
-                    instance.ytMusic = false;   // YT Music usunięte (2.0): tylko Spotify
                     boolean old = !o.has("uiVer") || o.get("uiVer").getAsInt() < 3;
                     if (old) {
                         instance.uiVer = 3;

@@ -51,23 +51,6 @@ public final class WorldFx {
         vtx(vc, m, x2, y2, z2, c, 0.5f, 0.5f); vtx(vc, m, x1, y1, z1, c, 0.5f, 0.5f);
     }
 
-    /**
-     * Płaski pasek między dwoma punktami, zwrócony szeroką stroną do kamery.
-     * (cx,cy,cz) = pozycja kamery względem układu, w którym podano punkty, ze znakiem minus
-     * (czyli wektor "od kamery do początku układu").
-     */
-    public static void ribbon(VertexConsumer vc, Matrix4f m, float x1, float y1, float z1, float x2, float y2, float z2,
-                              float hw, int c, float cx, float cy, float cz) {
-        float dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
-        float mx = (x1 + x2) * 0.5f + cx, my = (y1 + y2) * 0.5f + cy, mz = (z1 + z2) * 0.5f + cz;
-        float px = dy * mz - dz * my, py = dz * mx - dx * mz, pz = dx * my - dy * mx;
-        float len = (float) Math.sqrt(px * px + py * py + pz * pz);
-        if (len < 1e-5f) { px = 1f; py = 0f; pz = 0f; len = 1f; }
-        px = px / len * hw; py = py / len * hw; pz = pz / len * hw;
-        quad2(vc, m, c, x1 + px, y1 + py, z1 + pz, x1 - px, y1 - py, z1 - pz,
-                x2 - px, y2 - py, z2 - pz, x2 + px, y2 + py, z2 + pz);
-    }
-
     /** Pionowy pierścień-obręcz (walec bez dna) o promieniu r, wysokości h, na wysokości y. */
     public static void band(VertexConsumer vc, Matrix4f m, float r, float y, float h, int c, int segs) {
         for (int i = 0; i < segs; i++) {

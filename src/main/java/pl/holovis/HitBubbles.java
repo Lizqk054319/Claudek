@@ -61,12 +61,15 @@ public final class HitBubbles {
             q.vy = up * sp * (q.type == 2 ? 0.5 : 1.0);
             q.rot = R.nextFloat() * 360f;
             q.spin = (R.nextFloat() - 0.5f) * 540f;
-            q.size = (0.10f + R.nextFloat() * 0.10f) * MathHelper.clamp(c.hbSize, 0.4f, 3f) * (q.type == 3 ? 1.6f : 1f);
+            q.size = (0.13f + R.nextFloat() * 0.12f) * MathHelper.clamp(c.hbSize, 0.4f, 3f) * (q.type == 3 ? 1.4f : 1f);
             q.life = 0.7f + R.nextFloat() * 0.6f;
             q.color = c.hbRandom ? HoloConfig.hsv(R.nextFloat(), 0.55f, 1f) : c.hbColor.rgb();
             LIST.add(q);
         }
     }
+
+    /** Liczba żywych cząsteczek (test). */
+    public static int count() { return LIST.size(); }
 
     public static void render(WorldRenderContext ctx) {
         long ns = System.nanoTime();
@@ -97,7 +100,7 @@ public final class HitBubbles {
             boolean any = false;
             for (P p : LIST) if (p.type == t) { any = true; break; }
             if (!any) continue;
-            RenderLayer layer = t == 3 ? RenderLayer.getEyes(TEX[3]) : RenderLayer.getText(TEX[t]);
+            RenderLayer layer = t == 3 ? RenderLayer.getLightning() : RenderLayer.getText(TEX[t]);
             VertexConsumer v = vcp.getBuffer(layer);
             for (P p : LIST) {
                 if (p.type != t) continue;
@@ -110,11 +113,20 @@ public final class HitBubbles {
                 float ax = right.x * cr + up.x * sr, ay = right.y * cr + up.y * sr, az = right.z * cr + up.z * sr;
                 float bx = -right.x * sr + up.x * cr, by = -right.y * sr + up.y * cr, bz = -right.z * sr + up.z * cr;
                 float cx = (float) (p.x - cam.x), cy = (float) (p.y - cam.y), cz = (float) (p.z - cam.z);
-                int col;
+                int col = ((int) (255 * fade) << 24) | (p.color & 0xFFFFFF);
                 if (t == 3) {
-                    float a = fade;
-                    col = 0xFF000000 | ((int) (((p.color >> 16) & 255) * a) << 16) | ((int) (((p.color >> 8) & 255) * a) << 8) | (int) ((p.color & 255) * a);
-                } else col = ((int) (255 * fade) << 24) | (p.color & 0xFFFFFF);
+                    // iskra: świecący punkt (addytywnie) - jasny środek, miękki brzeg, krótki ogon w stronę lotu
+                    int edge = col & 0x00FFFFFF;
+                    for (int sgm = 0; sgm < 10; sgm++) {
+                        double a1 = sgm * Math.PI * 2 / 10, a2 = (sgm + 1) * Math.PI * 2 / 10;
+                        float c1 = (float) Math.cos(a1) * s, s1 = (float) Math.sin(a1) * s, c2 = (float) Math.cos(a2) * s, s2 = (float) Math.sin(a2) * s;
+                        KillEffects.quadL(v, m, cx, cy, cz, col,
+                                cx + right.x * c1 + up.x * s1, cy + right.y * c1 + up.y * s1, cz + right.z * c1 + up.z * s1, edge,
+                                cx + right.x * c2 + up.x * s2, cy + right.y * c2 + up.y * s2, cz + right.z * c2 + up.z * s2, edge,
+                                cx, cy, cz, col);
+                    }
+                    continue;
+                }
                 vtx(v, m, cx - ax + bx, cy - ay + by, cz - az + bz, col, 0, 0, t == 3);
                 vtx(v, m, cx - ax - bx, cy - ay - by, cz - az - bz, col, 0, 1, t == 3);
                 vtx(v, m, cx + ax - bx, cy + ay - by, cz + az - bz, col, 1, 1, t == 3);

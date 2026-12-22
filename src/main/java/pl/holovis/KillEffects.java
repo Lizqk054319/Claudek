@@ -42,8 +42,6 @@ import java.util.Set;
 public final class KillEffects {
     private KillEffects() {}
 
-    private static final Identifier GLOW = Identifier.of("holovis", "textures/misc/glow.png");
-    private static final Identifier BEAM = Identifier.of("holovis", "textures/misc/beam.png");
     private static final int LIGHT = 15728880, OVERLAY = 655360;
 
     private static final class Fx {
@@ -181,9 +179,9 @@ public final class KillEffects {
                     double yr = Math.toRadians(f.yaw);
                     double rX = -Math.cos(yr), rZ = -Math.sin(yr);
                     double bx = x + rX * 1.6, bz = z + rZ * 1.6;
-                    if (f.once(1)) for (int i = 0; i < 26; i++)   // wyłania się z dymu
+                    if (f.once(1)) for (int i = 0; i < 10; i++)   // wyłania się z dymu
                         particle(w, ParticleTypes.LARGE_SMOKE, bx + r(0.5), y + RND.nextDouble() * 2.0, bz + r(0.5), r(0.04), 0.02, r(0.04));
-                    if (el < 2.25f && RND.nextFloat() < 0.6f)    // dym spod szaty
+                    if (el < 2.25f && RND.nextFloat() < 0.18f)   // delikatny dym spod szaty
                         particle(w, ParticleTypes.SMOKE, bx + r(0.45), y + 0.05, bz + r(0.45), r(0.01), 0.01, r(0.01));
                     if (el > 0.72f && f.once(2)) {               // cios
                         particle(w, ParticleTypes.SWEEP_ATTACK, x, y + 1.1, z, 0, 0, 0);
@@ -192,7 +190,7 @@ public final class KillEffects {
                         for (int i = 0; i < 8; i++)
                             particle(w, ParticleTypes.SOUL, x + r(0.3), y + 1.0 + r(0.5), z + r(0.3), r(0.05), 0.05, r(0.05));
                     }
-                    if (el > 2.2f && f.once(4)) for (int i = 0; i < 30; i++)   // znika w dymie
+                    if (el > 2.2f && f.once(4)) for (int i = 0; i < 12; i++)   // znika w dymie
                         particle(w, ParticleTypes.LARGE_SMOKE, bx + r(0.5), y + RND.nextDouble() * 2.1, bz + r(0.5), r(0.05), 0.03, r(0.05));
                 }
             }
@@ -202,10 +200,12 @@ public final class KillEffects {
     // ====================================================================== rysowanie
     private static int argb(int rgb, float a) { return WorldFx.argb(rgb, a); }
 
-    /** Kolor addytywny: RGB przemnożone przez jasność (warstwa "eyes" dodaje kolor do obrazu). */
+    /**
+     * Kolor świecenia: jasność w kanale alfa. Warstwa błyskawicy z gry (getLightning) dodaje kolor * alfa
+     * do obrazu (prawdziwe świecenie - jaśniej, nigdy ciemniej).
+     */
     static int add(int rgb, float k) {
-        k = MathHelper.clamp(k, 0f, 1f);
-        return 0xFF000000 | ((int) (((rgb >> 16) & 255) * k) << 16) | ((int) (((rgb >> 8) & 255) * k) << 8) | (int) ((rgb & 255) * k);
+        return ((int) (MathHelper.clamp(k, 0f, 1f) * 255f) << 24) | (rgb & 0xFFFFFF);
     }
 
     private static final Vector3f CAM_R = new Vector3f(), CAM_U = new Vector3f();
@@ -238,8 +238,7 @@ public final class KillEffects {
         if (vcp instanceof VertexConsumerProvider.Immediate imm) {
             for (Identifier id : used) imm.draw(WorldFx.skin(id));
             imm.draw(WorldFx.flat());
-            imm.draw(RenderLayer.getEyes(BEAM));
-            imm.draw(RenderLayer.getEyes(GLOW));
+            imm.draw(RenderLayer.getLightning());
         }
     }
 
@@ -249,18 +248,35 @@ public final class KillEffects {
         c.fill(0, 0, c.getScaledWindowWidth(), c.getScaledWindowHeight(), argb(skyFlashColor, 0.16f * skyFlash));
     }
 
-    /** Miękka świecąca kula zwrócona do kamery (warstwa addytywna). */
+    /** Miękka świecąca kula zwrócona do kamery: wachlarz od pełnego środka do przezroczystego brzegu (addytywnie). */
     private static void glow(VertexConsumerProvider vcp, Matrix4f m, float x, float y, float z, float r, int addCol) {
-        VertexConsumer v = vcp.getBuffer(RenderLayer.getEyes(GLOW));
-        float rx = CAM_R.x * r, ry = CAM_R.y * r, rz = CAM_R.z * r, ux = CAM_U.x * r, uy = CAM_U.y * r, uz = CAM_U.z * r;
-        vtx(v, m, x - rx - ux, y - ry - uy, z - rz - uz, addCol, 0, 1);
-        vtx(v, m, x + rx - ux, y + ry - uy, z + rz - uz, addCol, 1, 1);
-        vtx(v, m, x + rx + ux, y + ry + uy, z + rz + uz, addCol, 1, 0);
-        vtx(v, m, x - rx + ux, y - ry + uy, z - rz + uz, addCol, 0, 0);
-        vtx(v, m, x - rx + ux, y - ry + uy, z - rz + uz, addCol, 0, 0);
-        vtx(v, m, x + rx + ux, y + ry + uy, z + rz + uz, addCol, 1, 0);
-        vtx(v, m, x + rx - ux, y + ry - uy, z + rz - uz, addCol, 1, 1);
-        vtx(v, m, x - rx - ux, y - ry - uy, z - rz - uz, addCol, 0, 1);
+        if ((addCol >>> 24) < 2) return;
+        VertexConsumer v = vcp.getBuffer(RenderLayer.getLightning());
+        int edge = addCol & 0x00FFFFFF;
+        int mid = (((addCol >>> 24) * 45 / 100) << 24) | (addCol & 0xFFFFFF);   // miękki spadek jasności
+        int seg = 20;
+        for (int i = 0; i < seg; i++) {
+            double a1 = i * Math.PI * 2 / seg, a2 = (i + 1) * Math.PI * 2 / seg;
+            float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1), c2 = (float) Math.cos(a2), s2 = (float) Math.sin(a2);
+            // pierścień wewnętrzny (środek -> połowa promienia) i zewnętrzny (połowa -> brzeg)
+            for (int ring = 0; ring < 2; ring++) {
+                float r0 = ring == 0 ? 0f : r * 0.4f, r1 = ring == 0 ? r * 0.4f : r;
+                int ci = ring == 0 ? addCol : mid, co = ring == 0 ? mid : edge;
+                float ax = (CAM_R.x * c1 + CAM_U.x * s1), ay = (CAM_R.y * c1 + CAM_U.y * s1), az = (CAM_R.z * c1 + CAM_U.z * s1);
+                float bx = (CAM_R.x * c2 + CAM_U.x * s2), by = (CAM_R.y * c2 + CAM_U.y * s2), bz = (CAM_R.z * c2 + CAM_U.z * s2);
+                quadL(v, m, x + ax * r0, y + ay * r0, z + az * r0, ci, x + ax * r1, y + ay * r1, z + az * r1, co,
+                        x + bx * r1, y + by * r1, z + bz * r1, co, x + bx * r0, y + by * r0, z + bz * r0, ci);
+            }
+        }
+    }
+
+    /** Czworokąt warstwy błyskawicy (pozycja + kolor), obie strony - gra odrzuca tylną, zostaje jedna. */
+    static void quadL(VertexConsumer v, Matrix4f m, float x1, float y1, float z1, int c1, float x2, float y2, float z2, int c2,
+                      float x3, float y3, float z3, int c3, float x4, float y4, float z4, int c4) {
+        v.vertex(m, x1, y1, z1).color(c1); v.vertex(m, x2, y2, z2).color(c2);
+        v.vertex(m, x3, y3, z3).color(c3); v.vertex(m, x4, y4, z4).color(c4);
+        v.vertex(m, x4, y4, z4).color(c4); v.vertex(m, x3, y3, z3).color(c3);
+        v.vertex(m, x2, y2, z2).color(c2); v.vertex(m, x1, y1, z1).color(c1);
     }
 
     private static void vtx(VertexConsumer vc, Matrix4f m, float x, float y, float z, int c, float u, float v) {
@@ -272,8 +288,9 @@ public final class KillEffects {
      * (cx,cy,cz) = wektor od kamery do początku układu.
      */
     static void beam(VertexConsumerProvider vcp, Matrix4f m, float x1, float y1, float z1, float x2, float y2, float z2,
-                             float hw, int addCol, float cx, float cy, float cz) {
-        VertexConsumer v = vcp.getBuffer(RenderLayer.getEyes(BEAM));
+                     float hw, int addCol, float cx, float cy, float cz) {
+        if ((addCol >>> 24) < 2) return;
+        VertexConsumer v = vcp.getBuffer(RenderLayer.getLightning());
         float dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
         float mx = (x1 + x2) * 0.5f + cx, my = (y1 + y2) * 0.5f + cy, mz = (z1 + z2) * 0.5f + cz;
         float px = dy * mz - dz * my, py = dz * mx - dx * mz, pz = dx * my - dy * mx;
@@ -282,16 +299,11 @@ public final class KillEffects {
         px = px / len * hw; py = py / len * hw; pz = pz / len * hw;
         // przedłużenie końców o pół szerokości: łączenia segmentów bez przerw
         float sl = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        float ex = sl > 1e-5f ? dx / sl * hw * 0.5f : 0, ey = sl > 1e-5f ? dy / sl * hw * 0.5f : 0, ez = sl > 1e-5f ? dz / sl * hw * 0.5f : 0;
+        float ex = sl > 1e-5f ? dx / sl * hw * 0.4f : 0, ey = sl > 1e-5f ? dy / sl * hw * 0.4f : 0, ez = sl > 1e-5f ? dz / sl * hw * 0.4f : 0;
         float ax = x1 - ex, ay = y1 - ey, az = z1 - ez, bx = x2 + ex, by = y2 + ey, bz = z2 + ez;
-        vtx(v, m, ax + px, ay + py, az + pz, addCol, 0, 0);
-        vtx(v, m, ax - px, ay - py, az - pz, addCol, 1, 0);
-        vtx(v, m, bx - px, by - py, bz - pz, addCol, 1, 1);
-        vtx(v, m, bx + px, by + py, bz + pz, addCol, 0, 1);
-        vtx(v, m, bx + px, by + py, bz + pz, addCol, 0, 1);
-        vtx(v, m, bx - px, by - py, bz - pz, addCol, 1, 1);
-        vtx(v, m, ax - px, ay - py, az - pz, addCol, 1, 0);
-        vtx(v, m, ax + px, ay + py, az + pz, addCol, 0, 0);
+        int edge = addCol & 0x00FFFFFF;
+        quadL(v, m, ax + px, ay + py, az + pz, edge, ax, ay, az, addCol, bx, by, bz, addCol, bx + px, by + py, bz + pz, edge);
+        quadL(v, m, ax, ay, az, addCol, ax - px, ay - py, az - pz, edge, bx - px, by - py, bz - pz, edge, bx, by, bz, addCol);
     }
 
     /** Model gracza ze skina: skin (wybarwiony) + półprzezroczysta poświata w kolorze efektu. */

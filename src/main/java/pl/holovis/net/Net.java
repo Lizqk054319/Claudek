@@ -89,9 +89,7 @@ public final class Net {
         }
     }
 
-    public static JsonElement get(String path) { return send("GET", path, null, null); }
-    public static JsonElement getShallow(String path) { return send("GET", path, null, "shallow=true"); }
-    public static JsonElement put(String path, Object body) { return send("PUT", path, body, null); }
+    public static JsonElement get(String path) { return send("GET", path, null, null); }    public static JsonElement put(String path, Object body) { return send("PUT", path, body, null); }
     public static JsonElement patch(String path, Object body) { return send("PATCH", path, body, null); }
     public static void delete(String path) { send("DELETE", path, null, null); }
 

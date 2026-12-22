@@ -87,11 +87,9 @@ public final class Spotify {
         if (want) start(); else stop();
     }
 
-    /** Źródło muzyki dla mostu Windows: tylko Spotify, tylko przeglądarka (YT Music) albo oba. */
+    /** Źródło muzyki dla mostu Windows (YT Music usunięte w 2.0 - tylko Spotify). */
     public static String bridgeMode() {
-        HoloConfig c = HoloConfig.get();
-        if (c.spotify && c.ytMusic) return "auto";
-        return c.ytMusic ? "browser" : "spotify";
+        return "spotify";
     }
 
     /** true, gdy aktualna muzyka pochodzi z przeglądarki (YT Music). */

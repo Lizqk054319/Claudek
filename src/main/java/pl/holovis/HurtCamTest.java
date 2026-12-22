@@ -25,8 +25,6 @@ public final class HurtCamTest {
     private static OtherClientPlayerEntity ghost;
     private static int ticks = -1;
 
-    public static boolean isGhost(Entity e) { return e != null && ghost != null && e == ghost; }
-
     public static void start() {
         MinecraftClient mc = MinecraftClient.getInstance();
         ClientWorld w = mc.world;

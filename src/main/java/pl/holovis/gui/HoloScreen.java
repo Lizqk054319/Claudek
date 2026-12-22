@@ -746,9 +746,6 @@ public class HoloScreen extends Screen {
         Ui.circle(c, kx + 4.5f, y + 5f, 3.6f, argb(mix(0xB8B5C8, knobOn, t), 1f));
     }
 
-    /** Kolor tekstu/ikon na tle w kolorze akcentu: ciemny przy jasnym akcencie, biały przy ciemnym. */
-    private int onAccent() { return luma(accent) > 0.62f ? 0x101018 : 0xFFFFFF; }
-
     // =====================================================================
     //  Układ okna
     // =====================================================================

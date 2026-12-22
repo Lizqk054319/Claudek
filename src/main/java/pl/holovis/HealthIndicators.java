@@ -170,8 +170,8 @@ public final class HealthIndicators {
             if (st.isItemBarVisible()) {
                 Matrix4f m = ms.peek().getPositionMatrix();
                 VertexConsumer v = vcp.getBuffer(RenderLayer.getTextBackground());
-                rect(v, m, x + 2, y + 15, 13, 2, 0xFF000000, -0.02f);
-                rect(v, m, x + 2, y + 15, st.getItemBarStep(), 1, 0xFF000000 | st.getItemBarColor(), -0.03f);
+                rect(v, m, x + 2, y + 15, 13, 2, 0xFF000000, 0.01f);
+                rect(v, m, x + 2, y + 15, st.getItemBarStep(), 1, 0xFF000000 | st.getItemBarColor(), 0.02f);
             }
             x += 18;
         }
